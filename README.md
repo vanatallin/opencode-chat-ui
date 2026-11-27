@@ -1,0 +1,102 @@
+# OpenCode Chat UI
+
+A VS Code sidebar chat for [OpenCode](https://opencode.ai). Pick a model configured in OpenCode and chat with it without leaving the editor.
+
+## Requirements
+
+- OpenCode installed, with at least one provider configured
+- An OpenCode server running locally:
+  ```sh
+  opencode serve
+  ```
+  It prints the URL and a password. Keep it running while you chat.
+
+## Installation
+
+1. Download the `.vsix` file from the releases
+2. In VS Code, open the Extensions view (`Ctrl+Shift+X` or `Cmd+Shift+X`)
+3. Click the three dots in the top right corner and select "Install from VSIX"
+4. Select the downloaded `.vsix` file
+
+## Setup
+
+Open the VS Code settings and set:
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `opencode-chat-ui.serverUrl` | `http://127.0.0.1:4096` | URL of the OpenCode server. Change it if you start `opencode serve --port` with another port. |
+| `opencode-chat-ui.ollamaUrl` | `http://127.0.0.1:11434` | URL of Ollama. Ollama models that are not installed there are hidden from the model list. |
+| `opencode-chat-ui.sendTimeoutSeconds` | `60` | How long to wait for OpenCode to accept a message before showing a timeout error (1–3600). |
+| `opencode-chat-ui.serverPassword` | empty | **Deprecated.** Stored in plain text. Use the password command below instead. |
+
+### Server password
+
+Run **OpenCode: Set Server Password** from the Command Palette and paste the password printed by `opencode serve`. VS Code keeps it in the operating system's keychain. Run the same command with an empty value to remove it.
+
+The extension looks for the password in this order: the saved password, the deprecated setting, then the `OPENCODE_SERVER_PASSWORD` environment variable.
+
+`opencode serve` generates a new password each time it starts, unless `OPENCODE_SERVER_PASSWORD` is set. If you set that variable before starting the server, the password stays the same, and you only need to save it once.
+
+The extension warns if the server URL is not on this machine and uses plain `http://`, because the password would travel unencrypted. Use `https://` for remote servers.
+
+## Usage
+
+1. Click the OpenCode icon in the Activity Bar, or run "OpenCode: Start Chat" from the Command Palette.
+2. Pick a model. Click the search box at the top of the chat and type part of a model name or provider (for example `ollama`, `gpt 5` or `claude`). Use the arrow keys and Enter, or click, to choose. The list comes from your OpenCode server.
+3. Type a message and press Enter, or click Send.
+4. Use the **+** button in the chat header, or "OpenCode: New Chat", to start a new conversation.
+   To see earlier chats, click **History** in the chat header. Click a chat to continue it.
+5. If OpenCode wasn't running, or you added models to its configuration, click the reload button (↻) in the chat header. This reconnects and refreshes the model list without restarting the server.
+
+Under the header, a line shows the session's totals: input and output tokens, cached tokens, cost, and how full the context window was for the last reply (for example `1.0k in · 50 out · 200 cached · $0.01 · context 4%`). Hover over it for the details. The percentage is missing when OpenCode doesn't know the model's context size. Local models (Ollama) show $0.00 because they have no cost, and the figures appear after each reply finishes.
+
+Each chat is one OpenCode session. Sessions live on the OpenCode server, so you can see them there too. The transcript is kept while VS Code is open, including when you close and reopen the sidebar. Reloading VS Code starts a new chat.
+
+## Limitations
+
+- The extension doesn't start OpenCode for you.
+- While a reply runs, the chat shows the model's thinking, tool calls and answer as they arrive. Once the reply is finished, the answer replaces that view, and the thinking stays in a collapsed "Thinking" section.
+- Restored chats show the messages only, without thinking or tool calls.
+
+## Development
+
+You need Node.js 18 or newer and npm.
+
+```sh
+npm install        # install dependencies (once, and after changing package.json)
+npm run compile    # compile TypeScript to extension/out and copy the Markdown and sanitiser files to media/vendor
+npm test           # compile, then run the tests in test/
+npm run package    # compile, then build opencode-chat-ui-<version>.vsix in the project folder
+```
+
+### Try a development build in VS Code
+
+1. Open the project folder in VS Code.
+2. Run `npm run compile` once, or leave `npm run watch` running in a terminal while you edit.
+3. Press **F5** (Run > Start Debugging). A second VS Code window opens, the "Extension Development Host", with the extension loaded from this folder.
+4. In that window, open the OpenCode icon in the Activity Bar, or run "OpenCode: Start Chat".
+
+After changing code, recompile, then run **Developer: Reload Window** in the Extension Development Host. Changes to `media/` files also need the window reloaded.
+
+To chat for real you need `opencode serve` running, as described under Requirements. The tests don't need it.
+
+### Install a local build
+
+```sh
+npm run package
+code --install-extension opencode-chat-ui-0.0.1.vsix --force
+```
+
+Then reload VS Code. Use the version number from `package.json` in the file name.
+
+### Tests
+
+`npm test` runs the tests in `test/`. They use a fake OpenCode server and a simulated VS Code, so they don't need OpenCode or Ollama running.
+
+## Publisher
+
+This extension is published by **vanatallin** on the VS Code Marketplace.
+
+## License
+
+MIT

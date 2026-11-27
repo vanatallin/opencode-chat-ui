@@ -1,0 +1,502 @@
+/* Reset and base styles */
+* {
+	box-sizing: border-box;
+	margin: 0;
+	padding: 0;
+}
+
+body {
+	font-family: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif);
+	font-size: 13px;
+	line-height: 1.4;
+	color: var(--vscode-foreground, #333);
+	background-color: var(--vscode-sideBar-background, #fff);
+}
+
+/* Layout */
+.chat-container {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	height: 100vh;
+	overflow: hidden;
+}
+
+/* Header */
+.chat-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--vscode-panel-border, #e1e4e8);
+}
+
+.chat-header h2 {
+	font-size: 13px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.header-actions {
+	display: flex;
+	align-items: center;
+}
+
+.icon-button {
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	color: var(--vscode-foreground, inherit);
+	background: transparent;
+	border: 1px solid var(--vscode-panel-border, #e1e4e8);
+	border-radius: 3px;
+	cursor: pointer;
+	font-size: 15px;
+	line-height: 1;
+}
+
+.icon-button:hover:not(:disabled) {
+	background-color: var(--vscode-toolbar-hoverBackground, rgba(127, 127, 127, 0.15));
+}
+
+.icon-button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.model-picker {
+	position: relative;
+	flex: 1 1 100%;
+	min-width: 0;
+}
+
+.model-search {
+	width: 100%;
+	padding: 4px 8px;
+	color: var(--vscode-input-foreground, inherit);
+	background-color: var(--vscode-input-background, #fff);
+	border: 1px solid var(--vscode-input-border, #e1e4e8);
+	border-radius: 3px;
+	font-size: 12px;
+	outline: none;
+}
+
+.model-search:focus {
+	border-color: #0078d4;
+}
+
+.model-search:disabled {
+	opacity: 0.6;
+}
+
+.model-list {
+	position: absolute;
+	top: 100%;
+	left: 0;
+	right: 0;
+	z-index: 10;
+	max-height: 240px;
+	overflow-y: auto;
+	margin-top: 2px;
+	padding: 4px 0;
+	list-style: none;
+	color: var(--vscode-quickInput-foreground, inherit);
+	background-color: var(--vscode-quickInput-background, #fff);
+	border: 1px solid var(--vscode-panel-border, #e1e4e8);
+	border-radius: 3px;
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.model-list[hidden] {
+	display: none;
+}
+
+.model-item,
+.model-empty {
+	padding: 4px 8px;
+	font-size: 12px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.model-item {
+	cursor: pointer;
+}
+
+.model-item.selected {
+	color: var(--vscode-list-activeSelectionForeground, #fff);
+	background-color: var(--vscode-list-activeSelectionBackground, #0078d4);
+}
+
+.model-empty {
+	opacity: 0.7;
+}
+
+/* Session totals under the header */
+.session-stats {
+	padding: 4px 12px;
+	font-size: 11px;
+	opacity: 0.7;
+	border-bottom: 1px solid var(--vscode-panel-border, #e1e4e8);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.session-stats[hidden] {
+	display: none;
+}
+
+/* Messages */
+.chat-messages {
+	flex: 1;
+	overflow-y: auto;
+	padding: 12px;
+}
+
+.message {
+	display: flex;
+	margin-bottom: 12px;
+}
+
+.message.user {
+	justify-content: flex-end;
+}
+
+.message-content {
+	max-width: 85%;
+	padding: 8px 12px;
+	border-radius: 8px;
+	line-height: 1.5;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+/* Markdown in assistant replies (rendered by marked, sanitised by DOMPurify) */
+.message.assistant .message-content {
+	white-space: normal;
+}
+
+.message-content > :first-child {
+	margin-top: 0;
+}
+
+.message-content > :last-child {
+	margin-bottom: 0;
+}
+
+.message-content p,
+.message-content ul,
+.message-content ol,
+.message-content pre,
+.message-content blockquote,
+.message-content table {
+	margin: 0.5em 0;
+}
+
+.message-content h1,
+.message-content h2,
+.message-content h3,
+.message-content h4 {
+	margin: 0.8em 0 0.4em;
+	font-weight: 600;
+	line-height: 1.3;
+}
+
+.message-content h1 { font-size: 1.35em; }
+.message-content h2 { font-size: 1.2em; }
+.message-content h3 { font-size: 1.1em; }
+.message-content h4 { font-size: 1em; }
+
+.message-content ul,
+.message-content ol {
+	padding-left: 1.4em;
+}
+
+.message-content li + li {
+	margin-top: 0.2em;
+}
+
+.message-content code {
+	padding: 0.1em 0.3em;
+	font-family: var(--vscode-editor-font-family, monospace);
+	font-size: 0.9em;
+	background-color: var(--vscode-textCodeBlock-background, rgba(127, 127, 127, 0.15));
+	border-radius: 3px;
+}
+
+.message-content pre {
+	padding: 8px 10px;
+	overflow-x: auto;
+	white-space: pre;
+	background-color: var(--vscode-textCodeBlock-background, rgba(127, 127, 127, 0.15));
+	border-radius: 4px;
+}
+
+.message-content pre code {
+	padding: 0;
+	background: none;
+	font-size: 12px;
+}
+
+.message-content blockquote {
+	padding-left: 0.8em;
+	border-left: 3px solid var(--vscode-panel-border, #c8ccd0);
+	opacity: 0.9;
+}
+
+.message-content table {
+	display: block;
+	max-width: 100%;
+	overflow-x: auto;
+	border-collapse: collapse;
+}
+
+.message-content th,
+.message-content td {
+	padding: 4px 8px;
+	border: 1px solid var(--vscode-panel-border, #c8ccd0);
+	text-align: left;
+	vertical-align: top;
+}
+
+.message-content th {
+	font-weight: 600;
+	background-color: var(--vscode-editorWidget-background, rgba(127, 127, 127, 0.1));
+}
+
+.message-content a {
+	color: var(--vscode-textLink-foreground, #3794ff);
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+.message-content hr {
+	border: 0;
+	border-top: 1px solid var(--vscode-panel-border, #c8ccd0);
+	margin: 0.8em 0;
+}
+
+.message.user .message-content {
+	color: #fff;
+	background-color: #0078d4;
+	border-bottom-right-radius: 0;
+}
+
+.message.assistant .message-content {
+	background-color: var(--vscode-editorWidget-background, #f6f8fa);
+	border-bottom-left-radius: 0;
+}
+
+.message.error .message-content {
+	color: var(--vscode-errorForeground, #b00020);
+	background-color: var(--vscode-inputValidation-errorBackground, #fdecea);
+	border: 1px solid var(--vscode-inputValidation-errorBorder, #f5c2c7);
+}
+
+/* Live progress */
+.message.pending .message-content {
+	border: 1px dashed var(--vscode-panel-border, #c8ccd0);
+}
+
+.thinking {
+	margin-bottom: 6px;
+	font-size: 12px;
+}
+
+.thinking summary {
+	cursor: pointer;
+	opacity: 0.8;
+}
+
+.thinking-text {
+	margin-top: 4px;
+	max-height: 180px;
+	overflow-y: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	font-family: var(--vscode-editor-font-family, monospace);
+	font-size: 11px;
+	opacity: 0.85;
+}
+
+.tool-line {
+	font-family: var(--vscode-editor-font-family, monospace);
+	font-size: 11px;
+	opacity: 0.85;
+}
+
+.tools:not(:empty) {
+	margin-bottom: 4px;
+}
+
+.status {
+	margin-top: 6px;
+	font-size: 11px;
+	font-style: italic;
+	opacity: 0.6;
+}
+
+/* Input */
+.chat-input-area {
+	display: flex;
+	gap: 8px;
+	padding: 8px 12px;
+	border-top: 1px solid var(--vscode-panel-border, #e1e4e8);
+}
+
+.chat-input {
+	flex: 1;
+	min-width: 0;
+	padding: 6px 8px;
+	color: var(--vscode-input-foreground, inherit);
+	background-color: var(--vscode-input-background, #fff);
+	border: 1px solid var(--vscode-input-border, #e1e4e8);
+	border-radius: 3px;
+	font-size: 13px;
+	outline: none;
+}
+
+.chat-input:focus {
+	border-color: #0078d4;
+}
+
+.chat-input:disabled {
+	opacity: 0.6;
+}
+
+.send-button {
+	padding: 6px 14px;
+	color: #fff;
+	background-color: #0078d4;
+	border: 1px solid #0078d4;
+	border-radius: 3px;
+	cursor: pointer;
+	font-size: 13px;
+}
+
+.send-button:hover:not(:disabled) {
+	background-color: #005a9e;
+}
+
+.send-button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+/* Text button (History) */
+.text-button {
+	height: 26px;
+	padding: 0 8px;
+	color: var(--vscode-foreground, inherit);
+	background: transparent;
+	border: 1px solid var(--vscode-panel-border, #e1e4e8);
+	border-radius: 3px;
+	cursor: pointer;
+	font-size: 12px;
+}
+
+.text-button:hover {
+	background-color: var(--vscode-toolbar-hoverBackground, rgba(127, 127, 127, 0.15));
+}
+
+/* Chat history drawer */
+.history-backdrop {
+	position: absolute;
+	inset: 0;
+	z-index: 19;
+	display: none;
+	background: rgba(0, 0, 0, 0.25);
+}
+
+.history-backdrop.open {
+	display: block;
+}
+
+.history-drawer {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 20;
+	display: flex;
+	flex-direction: column;
+	width: min(85%, 320px);
+	background-color: var(--vscode-sideBar-background, #fff);
+	border-left: 1px solid var(--vscode-panel-border, #e1e4e8);
+	box-shadow: -4px 0 12px rgba(0, 0, 0, 0.25);
+	transform: translateX(100%);
+	transition: transform 0.18s ease;
+}
+
+.history-drawer.open {
+	transform: none;
+}
+
+.history-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--vscode-panel-border, #e1e4e8);
+}
+
+.history-header h3 {
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.history-search {
+	margin: 8px 12px;
+	padding: 4px 8px;
+	color: var(--vscode-input-foreground, inherit);
+	background-color: var(--vscode-input-background, #fff);
+	border: 1px solid var(--vscode-input-border, #e1e4e8);
+	border-radius: 3px;
+	font-size: 12px;
+	outline: none;
+}
+
+.history-list {
+	flex: 1;
+	overflow-y: auto;
+	list-style: none;
+	padding: 0 0 12px;
+}
+
+.history-item {
+	padding: 8px 12px;
+	cursor: pointer;
+	border-bottom: 1px solid var(--vscode-panel-border, #eef0f2);
+}
+
+.history-item:hover,
+.history-item:focus {
+	background-color: var(--vscode-list-hoverBackground, rgba(127, 127, 127, 0.12));
+	outline: none;
+}
+
+.history-title {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	font-size: 13px;
+}
+
+.history-meta {
+	margin-top: 2px;
+	font-size: 11px;
+	opacity: 0.6;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.history-empty {
+	padding: 12px;
+	font-size: 12px;
+	opacity: 0.7;
+}
