@@ -15,6 +15,7 @@
     const historySearch = document.getElementById('history-search');
     const historyList = document.getElementById('history-list');
     const statsElement = document.getElementById('session-stats');
+    const permissionBanner = document.getElementById('permission-banner');
 
     let busy = false;
     let loading = true;       // true until the first model list arrives
@@ -356,6 +357,59 @@
         closeList();
     });
 
+    // ----- Permission requests -----
+
+    /**
+     * Shows each request the model is waiting on, with the action and the resources it wants to use.
+     * Resource text is model output, so it is shown as plain text only.
+     */
+    function renderPermissions(requests) {
+        permissionBanner.innerHTML = '';
+        permissionBanner.hidden = requests.length === 0;
+
+        requests.forEach(request => {
+            const item = document.createElement('div');
+            item.className = 'permission-item';
+            item.dataset.requestId = request.id;
+
+            const question = document.createElement('div');
+            question.className = 'permission-question';
+            question.textContent = `The model wants to use ${request.action}:`;
+
+            const resources = document.createElement('code');
+            resources.className = 'permission-resources';
+            resources.textContent = request.resources.join('\n');
+
+            const actions = document.createElement('div');
+            actions.className = 'permission-actions';
+            [['once', 'Allow once'], ['always', 'Always allow'], ['reject', 'Deny']].forEach(([decision, label]) => {
+                const button = document.createElement('button');
+                button.className = decision === 'reject' ? 'permission-button deny' : 'permission-button';
+                button.dataset.decision = decision;
+                button.textContent = label;
+                actions.appendChild(button);
+            });
+
+            item.append(question, resources, actions);
+            permissionBanner.appendChild(item);
+        });
+    }
+
+    permissionBanner.addEventListener('click', event => {
+        const button = event.target.closest ? event.target.closest('button[data-decision]') : null;
+        if (!button) {
+            return;
+        }
+        const item = button.closest('.permission-item');
+        // Stop the buttons being pressed twice while OpenCode records the answer.
+        item.querySelectorAll('button').forEach(other => (other.disabled = true));
+        vscode.postMessage({
+            command: 'replyPermission',
+            requestId: item.dataset.requestId,
+            decision: button.dataset.decision
+        });
+    });
+
     // ----- Chat history -----
 
     let historyItems = [];
@@ -474,6 +528,9 @@
                 messagesElement.innerHTML = '';
                 message.messages.forEach(entry => addMessage(entry.text, entry.role));
                 updateControls();
+                break;
+            case 'permissions':
+                renderPermissions(message.requests);
                 break;
             case 'stats':
                 statsElement.textContent = message.summary;

@@ -233,6 +233,39 @@ test('the session line shows the totals, with the detail as a tooltip, and hides
     assert.equal(page.$('#session-stats').hidden, true);
 });
 
+test('a permission request shows its action and resources as text, with three answers', () => {
+    const page = standalonePage();
+    assert.equal(page.$('#permission-banner').hidden, true);
+
+    page.deliver({ command: 'permissions', requests: [
+        { id: 'per_1', action: 'bash', resources: ['rm -rf <img src=x onerror=alert(1)>'] }
+    ] });
+    assert.equal(page.$('#permission-banner').hidden, false);
+    assert.match(page.$('.permission-question').textContent, /wants to use bash/);
+    assert.equal(page.$('.permission-resources').textContent, 'rm -rf <img src=x onerror=alert(1)>', 'resources are plain text');
+    assert.equal(page.$('.permission-resources img'), null);
+    assert.deepEqual(page.$$('.permission-button').map(b => b.textContent), ['Allow once', 'Always allow', 'Deny']);
+});
+
+test('clicking an answer sends it to the extension and stops the buttons being pressed twice', () => {
+    const page = standalonePage();
+    page.deliver({ command: 'permissions', requests: [{ id: 'per_7', action: 'bash', resources: ['ls'] }] });
+
+    page.click('.permission-button[data-decision="always"]');
+    const answer = page.fromPage.find(m => m.command === 'replyPermission');
+    assert.equal(answer.requestId, 'per_7');
+    assert.equal(answer.decision, 'always');
+    assert.ok(page.$$('.permission-button').every(button => button.disabled));
+});
+
+test('the banner hides when there are no requests left', () => {
+    const page = standalonePage();
+    page.deliver({ command: 'permissions', requests: [{ id: 'per_2', action: 'bash', resources: ['pwd'] }] });
+    page.deliver({ command: 'permissions', requests: [] });
+    assert.equal(page.$('#permission-banner').hidden, true);
+    assert.equal(page.$$('.permission-item').length, 0);
+});
+
 // ----- Model picker: search, keyboard and selection -----
 
 function pickerModels() {

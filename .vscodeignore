@@ -11,3 +11,4 @@ package.sh
 .gitignore
 .DS_Store
 *.vsix
+.github/**

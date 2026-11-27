@@ -52,6 +52,19 @@ Under the header, a line shows the session's totals: input and output tokens, ca
 
 Each chat is one OpenCode session. Sessions live on the OpenCode server, so you can see them there too. The transcript is kept while VS Code is open, including when you close and reopen the sidebar. Reloading VS Code starts a new chat.
 
+### Permission requests
+
+OpenCode asks before the model runs a command or changes a file, depending on your OpenCode permission settings. When it asks, a banner appears above the message box, showing the action and the resources it wants (for example a command). Choose **Allow once**, **Always allow**, or **Deny**. The reply continues after your answer. Time spent waiting for you doesn't count towards the reply timeout.
+
+Only requests from the open chat can be answered from the banner.
+
+## Security
+
+- The server password is kept in the OS keychain (see Server password above).
+- Replies are sanitised before display, and only web and mail links open.
+- Dependabot checks npm packages and GitHub Actions each week and opens pull requests for updates. `npm audit` reports known vulnerabilities in the dependencies.
+- The Markdown renderer and HTML sanitiser are copied from `node_modules` into `media/vendor` on every compile. To update them, run `npm update marked dompurify`, then `npm test`, then package a new release.
+
 ## Limitations
 
 - The extension doesn't start OpenCode for you.

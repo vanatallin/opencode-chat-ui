@@ -299,3 +299,62 @@ test('a second reply adds to the session totals', async () => {
     // Totals cover both replies; the context figure comes from the second reply alone (2000 + 200 + 50 + 30 = 2280).
     assert.equal(lastStats(page.sent).summary, '3.0k in · 100 out · 400 cached · $0.02 · context 7%');
 });
+
+const lastPermissions = sent => messagesOf(sent, 'permissions').pop();
+
+test('a permission request is shown, the reply waits for it, and allowing it finishes the reply', async () => {
+    server.options.askPermission = true;
+    const page = await connectedView();
+    page.fromWebview({ command: 'sendMessage', text: 'run it', modelId: 'opencode/m1' });
+    await waitFor(() => lastPermissions(page.sent) && lastPermissions(page.sent).requests.length === 1, 10000, 'permission request');
+
+    const request = lastPermissions(page.sent).requests[0];
+    assert.equal(request.action, 'bash');
+    assert.deepEqual(request.resources, ['ls -la']);
+
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    assert.equal(lastReply(page.sent), undefined, 'the reply has not finished while the request is unanswered');
+
+    page.fromWebview({ command: 'replyPermission', requestId: request.id, decision: 'once' });
+    await waitFor(() => lastReply(page.sent), 10000, 'reply after allowing');
+    assert.equal(lastReply(page.sent).text, 'Reply to: run it');
+    assert.equal(lastPermissions(page.sent).requests.length, 0, 'the banner is cleared');
+    assert.equal(server.requests.filter(r => r.path.endsWith('/reply') && r.method === 'POST').length, 1);
+});
+
+test('denying a permission request finishes the reply as denied', async () => {
+    server.options.askPermission = true;
+    const page = await connectedView();
+    page.fromWebview({ command: 'sendMessage', text: 'delete it', modelId: 'opencode/m1' });
+    await waitFor(() => lastPermissions(page.sent) && lastPermissions(page.sent).requests.length === 1, 10000, 'permission request');
+
+    page.fromWebview({ command: 'replyPermission', requestId: lastPermissions(page.sent).requests[0].id, decision: 'reject' });
+    await waitFor(() => lastReply(page.sent), 10000, 'denied reply');
+    assert.equal(lastReply(page.sent).text, 'Denied: delete it');
+});
+
+test('answers for requests that are not in this chat are ignored', async () => {
+    server.options.askPermission = true;
+    const page = await connectedView();
+    page.fromWebview({ command: 'sendMessage', text: 'run it', modelId: 'opencode/m1' });
+    await waitFor(() => lastPermissions(page.sent) && lastPermissions(page.sent).requests.length === 1, 10000, 'permission request');
+
+    page.fromWebview({ command: 'replyPermission', requestId: 'per_not_real', decision: 'once' });
+    page.fromWebview({ command: 'replyPermission', requestId: lastPermissions(page.sent).requests[0].id, decision: 'maybe' });
+    await new Promise(resolve => setTimeout(resolve, 500));
+    assert.equal(server.requests.filter(r => r.method === 'POST' && r.path.includes('/permission/')).length, 0, 'nothing was sent to OpenCode');
+
+    // Clean up: answer the real request so the run ends.
+    page.fromWebview({ command: 'replyPermission', requestId: lastPermissions(page.sent).requests[0].id, decision: 'once' });
+    await waitFor(() => lastReply(page.sent), 10000, 'reply');
+});
+
+test('a new chat works in the folder open in VS Code, not the folder the server was started in', async () => {
+    stub.state.folder = '/Users/someone/projects/other-folder';
+    const page = await connectedView();
+    page.fromWebview({ command: 'sendMessage', text: 'where am I', modelId: 'opencode/m1' });
+    await waitFor(() => lastReply(page.sent), 15000, 'reply');
+
+    const session = [...server.sessions.values()][0];
+    assert.equal(session.info.location.directory, '/Users/someone/projects/other-folder');
+});

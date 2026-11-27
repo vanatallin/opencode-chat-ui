@@ -9,7 +9,9 @@ const state = {
     commands: new Map(),
     executed: [],
     /** What the next showInputBox call returns; undefined means the user cancelled. */
-    nextInput: undefined
+    nextInput: undefined,
+    /** The folder open in VS Code, as a path. */
+    folder: undefined
 };
 
 const secrets = {
@@ -35,7 +37,11 @@ const vscodeStub = {
         }
     },
     workspace: {
-        getConfiguration: () => ({ get: key => state.config[key] })
+        getConfiguration: () => ({ get: key => state.config[key] }),
+        /** The folder open in VS Code, if any. Tests set it with state.folder. */
+        get workspaceFolders() {
+            return state.folder ? [{ uri: { fsPath: state.folder } }] : undefined;
+        }
     },
     window: {
         showInformationMessage: message => state.messages.push(['info', message]),
@@ -80,6 +86,7 @@ function reset() {
     state.commands.clear();
     state.executed.length = 0;
     state.nextInput = undefined;
+    state.folder = undefined;
     delete process.env.OPENCODE_SERVER_PASSWORD;
 }
 

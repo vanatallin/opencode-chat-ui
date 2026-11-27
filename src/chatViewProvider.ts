@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { AvailableModel, OpenCodeClient, toTranscript } from './openCodeClient';
+import { AvailableModel, OpenCodeClient, PermissionDecision, PermissionRequest, toTranscript } from './openCodeClient';
 import { listInstalledOllamaModels, normalizeOllamaName } from './ollama';
 import { readSettings, resolvePassword } from './settings';
 import { describeStats } from './sessionStats';
@@ -18,6 +18,8 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
     private runId = 0;
     /** Visible transcript, replayed when the sidebar is shown again. */
     private transcript: ChatEntry[] = [];
+    /** Permission requests currently waiting for the user in the visible chat. */
+    private pendingPermissions: PermissionRequest[] = [];
     /** Context window sizes by "providerID/modelID", from the model list. */
     private modelContextLimits = new Map<string, number>();
 
@@ -109,6 +111,7 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
         this.runId++;
         this.busy = false;
         this.post({ command: 'busy', busy: false });
+        this.showPermissions([]);
     }
 
     private async handleMessage(message: WebviewToExtension) {
@@ -136,6 +139,9 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
                 return;
             case 'openLink':
                 this.openLink(message.href);
+                return;
+            case 'replyPermission':
+                await this.answerPermission(message.requestId, message.decision);
                 return;
         }
     }
@@ -251,7 +257,7 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
             const client = await this.createClient();
             let sessionId = this.sessionId;
             if (!sessionId) {
-                sessionId = await client.createSession(titleFrom(text));
+                sessionId = await client.createSession(titleFrom(text), openFolder());
                 if (!isCurrent()) {
                     return;
                 }
@@ -268,7 +274,12 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
                         this.post({ command: 'progress', ...progress });
                     }
                 },
-                () => !isCurrent()
+                () => !isCurrent(),
+                requests => {
+                    if (isCurrent()) {
+                        this.showPermissions(requests);
+                    }
+                }
             );
             if (!isCurrent()) {
                 return;
@@ -301,6 +312,40 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
     private setBusy(busy: boolean) {
         this.busy = busy;
         this.post({ command: 'busy', busy });
+        if (!busy) {
+            this.showPermissions([]);
+        }
+    }
+
+    /** Remembers the requests waiting for an answer and shows them in the chat. */
+    private showPermissions(requests: PermissionRequest[]) {
+        this.pendingPermissions = requests;
+        this.post({
+            command: 'permissions',
+            requests: requests.map(request => ({ id: request.id, action: request.action, resources: request.resources }))
+        });
+    }
+
+    /** Sends the user's answer to OpenCode. Only requests shown in the current chat can be answered. */
+    private async answerPermission(requestId: string, decision: PermissionDecision) {
+        if (!['once', 'always', 'reject'].includes(decision)) {
+            return;
+        }
+        const request = this.pendingPermissions.find(item => item.id === requestId);
+        if (!request || !this.sessionId || request.sessionID !== this.sessionId) {
+            return;
+        }
+        try {
+            await (await this.createClient()).replyPermission(this.sessionId, requestId, decision);
+            // The reply is followed by the run; the banner updates on the next check.
+            this.pendingPermissions = this.pendingPermissions.filter(item => item.id !== requestId);
+            this.post({
+                command: 'permissions',
+                requests: this.pendingPermissions.map(item => ({ id: item.id, action: item.action, resources: item.resources }))
+            });
+        } catch (error) {
+            this.postError(error);
+        }
     }
 
     private postError(error: unknown) {
@@ -350,6 +395,7 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
                     </div>
                     <div class="session-stats" id="session-stats" hidden></div>
                     <div class="chat-messages" id="chat-messages"></div>
+                    <div class="permission-banner" id="permission-banner" hidden></div>
                     <div class="chat-input-area">
                         <input type="text" class="chat-input" id="message-input" placeholder="Type your message..." autocomplete="off">
                         <button class="send-button" id="send-button" disabled>Send</button>
@@ -377,6 +423,11 @@ function toModelOption(model: AvailableModel): ModelOption {
         id: `${model.providerID}/${model.id}`,
         name: `${model.name} (${model.providerID})`
     };
+}
+
+/** The first folder open in VS Code, so chats work on the files the user has open. */
+function openFolder(): string | undefined {
+    return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 }
 
 function titleFrom(text: string): string {

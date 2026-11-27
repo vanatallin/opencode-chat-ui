@@ -11,7 +11,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
  *   replyDelayMs    how long a reply takes after it is accepted
  */
 async function startFakeOpenCode(options = {}) {
-    const opts = { password: 'test-pass', promptDelayMs: 0, replyDelayMs: 300, modelsLoadAfterMs: 0, ...options };
+    const opts = { password: 'test-pass', promptDelayMs: 0, replyDelayMs: 300, modelsLoadAfterMs: 0, askPermission: false, ...options };
     // Until this time the model list is empty, as when OpenCode is still loading its providers.
     const modelsReadyAt = Date.now() + opts.modelsLoadAfterMs;
     const sessions = new Map(); // id -> { info, model, messages (oldest first) }
@@ -101,9 +101,10 @@ async function startFakeOpenCode(options = {}) {
                     tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
                     time: { created: now(), updated: now() },
                     title: body.title || 'Untitled chat',
-                    location: { directory: '/fake' }
+                    // Like OpenCode: the folder asked for, otherwise the folder the server was started in.
+                    location: { directory: body.location?.directory || '/fake' }
                 };
-                sessions.set(id, { info, model: null, messages: [] });
+                sessions.set(id, { info, model: null, messages: [], permissionRequests: [], lastDecision: null });
                 return json(res, 200, { data: info });
             }
 
@@ -125,6 +126,36 @@ async function startFakeOpenCode(options = {}) {
                 session.messages.push({ id: userId, type: 'user', text: body.text, time: { created: now() } });
                 session.info.time.updated = now();
                 const modelId = session.model ? session.model.id : '';
+                if (opts.askPermission && modelId !== 'broken') {
+                    // The model asks to run a command. The reply waits until the request is answered:
+                    // an allow finishes the reply, a deny finishes it with a "Denied" answer.
+                    session.lastDecision = null;
+                    session.permissionRequests.push({
+                        id: `per_${++seq}`,
+                        sessionID: session.info.id,
+                        action: 'bash',
+                        resources: ['ls -la'],
+                        metadata: {}
+                    });
+                    const finish = () => {
+                        if (session.permissionRequests.length > 0) {
+                            setTimeout(finish, 100);
+                            return;
+                        }
+                        const denied = session.lastDecision === 'reject';
+                        session.messages.push({
+                            id: `msg_${++seq}`,
+                            type: 'assistant',
+                            model: session.model,
+                            content: [{ type: 'text', text: denied ? `Denied: ${body.text}` : `Reply to: ${body.text}` }],
+                            time: { created: now(), completed: now() },
+                            tokens: recordTurn(session)
+                        });
+                        session.messages.push({ id: `msg_${++seq}`, type: 'idle', outcome: 'succeeded', time: { created: now() } });
+                    };
+                    setTimeout(finish, opts.replyDelayMs);
+                    return json(res, 200, { data: { id: userId, sessionID: session.info.id, type: 'user' } });
+                }
                 if (opts.toolCall && modelId !== 'broken') {
                     // A tool call starts as "running", then completes and is followed by the answer text.
                     const toolMessage = {
@@ -164,6 +195,21 @@ async function startFakeOpenCode(options = {}) {
                     session.info.time.updated = now();
                 }, opts.replyDelayMs);
                 return json(res, 200, { data: { id: userId, sessionID: session.info.id, type: 'user' } });
+            }
+
+            if (session && req.method === 'GET' && parts[3] === 'permission' && parts.length === 4) {
+                return json(res, 200, { data: session.permissionRequests });
+            }
+
+            if (session && req.method === 'POST' && parts[3] === 'permission' && parts[5] === 'reply') {
+                const requestId = parts[4];
+                const index = session.permissionRequests.findIndex(request => request.id === requestId);
+                if (index < 0) {
+                    return json(res, 404, { _tag: 'PermissionNotFoundError', requestID: requestId, message: `Permission not found: ${requestId}` });
+                }
+                session.permissionRequests.splice(index, 1);
+                session.lastDecision = body.decision;
+                return json(res, 200, {});
             }
 
             if (session && req.method === 'GET' && parts.length === 3) {

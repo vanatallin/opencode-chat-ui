@@ -46,6 +46,16 @@ interface ApiMessagePart {
     state?: { status?: string };
 }
 
+/** A permission the model is asking for before it can continue. */
+export interface PermissionRequest {
+    id: string;
+    sessionID: string;
+    action: string;
+    resources: string[];
+}
+
+export type PermissionDecision = 'once' | 'always' | 'reject';
+
 /** What the model is doing so far in the current turn. */
 export interface ReplyProgress {
     /** True once the model has started its reply (an assistant message exists), even if no text has arrived yet. */
@@ -158,9 +168,32 @@ export class OpenCodeClient {
         };
     }
 
+    /** Lists the permission requests waiting for an answer in a session. */
+    async listPermissions(sessionId: string): Promise<PermissionRequest[]> {
+        const body = await this.request<{ data: PermissionRequest[] }>(
+            'GET',
+            `/api/session/${encodeURIComponent(sessionId)}/permission`
+        );
+        return body.data;
+    }
+
+    /** Answers a permission request: allow once, always allow, or reject. */
+    async replyPermission(sessionId: string, requestId: string, decision: PermissionDecision): Promise<void> {
+        await this.request(
+            'POST',
+            `/api/session/${encodeURIComponent(sessionId)}/permission/${encodeURIComponent(requestId)}/reply`,
+            { decision }
+        );
+    }
+
     /** Creates a new session and returns its id. */
-    async createSession(title: string): Promise<string> {
-        const body = await this.request<{ data: { id: string } }>('POST', '/api/session', { title });
+    /**
+     * Creates a new session and returns its id. `directory` is the folder the session works in (the open
+     * VS Code folder). Without it, OpenCode uses the folder its server was started in.
+     */
+    async createSession(title: string, directory?: string): Promise<string> {
+        const payload = directory ? { title, location: { directory } } : { title };
+        const body = await this.request<{ data: { id: string } }>('POST', '/api/session', payload);
         return body.data.id;
     }
 
@@ -192,14 +225,33 @@ export class OpenCodeClient {
         modelLabel: string,
         onProgress: (progress: ReplyProgress) => void = () => undefined,
         shouldStop: () => boolean = () => false,
+        onPermissions: (requests: PermissionRequest[]) => void = () => undefined,
         timeoutMs = 10 * 60 * 1000
     ): Promise<string> {
-        const deadline = Date.now() + timeoutMs;
+        let deadline = Date.now() + timeoutMs;
         let lastSnapshot = '';
+        let lastPermissions = '';
 
         while (Date.now() < deadline) {
             if (shouldStop()) {
                 throw new Error('Stopped watching the reply.');
+            }
+
+            // Permission requests are reported as they appear. Time spent waiting for an answer does not
+            // count against the limit, because it depends on the user, not on OpenCode.
+            let pending: PermissionRequest[] = [];
+            try {
+                pending = await this.listPermissions(sessionId);
+            } catch {
+                // Older servers may not have the permission routes; the reply itself will still be followed.
+            }
+            const permissionSnapshot = JSON.stringify(pending.map(request => request.id));
+            if (permissionSnapshot !== lastPermissions) {
+                lastPermissions = permissionSnapshot;
+                onPermissions(pending);
+            }
+            if (pending.length > 0) {
+                deadline += 1000;
             }
             const body = await this.request<{ data: ApiMessage[] }>(
                 'GET',

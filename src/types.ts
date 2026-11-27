@@ -15,7 +15,9 @@ export type WebviewToExtension =
     | { command: 'refresh' }
     | { command: 'openHistory' }
     | { command: 'openSession'; sessionId: string }
-    | { command: 'openLink'; href: string };
+    | { command: 'openLink'; href: string }
+    /** The user's answer to a permission request shown in the chat. */
+    | { command: 'replyPermission'; requestId: string; decision: 'once' | 'always' | 'reject' };
 
 /** Messages sent from the extension host to the webview. */
 export type ExtensionToWebview =
@@ -28,7 +30,9 @@ export type ExtensionToWebview =
     | { command: 'restore'; messages: ChatEntry[] }
     | { command: 'history'; items: HistoryItem[] }
     /** Session totals for the line under the header. An empty summary hides the line. */
-    | { command: 'stats'; summary: string; detail: string };
+    | { command: 'stats'; summary: string; detail: string }
+    /** Permission requests waiting for the user. An empty list hides the banner. */
+    | { command: 'permissions'; requests: { id: string; action: string; resources: string[] }[] };
 
 /** A past chat listed in the history menu. */
 export interface HistoryItem {

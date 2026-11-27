@@ -1,0 +1,15 @@
+version: 2
+updates:
+  # npm packages, including marked and DOMPurify. Their browser builds are copied into media/vendor
+  # by `npm run compile`, so merging an update and running the tests tests the new bundled copies.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  # Actions used by the workflows (actions/checkout, actions/setup-node, and so on).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
