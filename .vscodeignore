@@ -12,3 +12,4 @@ package.sh
 .DS_Store
 *.vsix
 .github/**
+playwright.config.js
