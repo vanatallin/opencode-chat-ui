@@ -16,3 +16,9 @@ playwright.config.js
 docs/**
 AGENT.md
 test-results/**
+playwright-report/**
+.vscode-test/**
+.claude/**
+.env*
+*.log
+media/icon-marketplace.svg

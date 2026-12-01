@@ -6,3 +6,7 @@ media/vendor/
 .DS_Store
 test-results/
 playwright-report/
+.vscode-test/
+.claude/
+.env*
+*.log
