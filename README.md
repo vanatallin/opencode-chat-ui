@@ -2,6 +2,16 @@
 
 A VS Code sidebar chat for [OpenCode](https://opencode.ai). Pick a model configured in OpenCode and chat with it without leaving the editor.
 
+## Features
+
+- Modern chat interface similar to Copilot
+- Real-time model selection with search capability
+- Integrated history management
+- Permission request handling
+- Form input support
+- Connection status indicators
+- Responsive design
+
 ## Requirements
 
 - OpenCode installed, with at least one provider configured
@@ -27,6 +37,7 @@ Open the VS Code settings and set:
 | `opencode-chat-ui.serverUrl` | `http://127.0.0.1:4096` | URL of the OpenCode server. Change it if you start `opencode serve --port` with another port. |
 | `opencode-chat-ui.ollamaUrl` | `http://127.0.0.1:11434` | URL of Ollama. Ollama models that are not installed there are hidden from the model list. |
 | `opencode-chat-ui.sendTimeoutSeconds` | `60` | How long to wait for OpenCode to accept a message before showing a timeout error (1–3600). |
+| `opencode-chat-ui.askBeforeActions` | `["websearch"]` | Actions that OpenCode must ask you about before running, in new chats. Answers appear in the permission banner. Set to `[]` to turn this off. Applies only to chats started from this extension. |
 | `opencode-chat-ui.serverPassword` | empty | **Deprecated.** Stored in plain text. Use the password command below instead. |
 
 ### Server password
@@ -57,6 +68,19 @@ Each chat is one OpenCode session. Sessions live on the OpenCode server, so you 
 OpenCode asks before the model runs a command or changes a file, depending on your OpenCode permission settings. When it asks, a banner appears above the message box, showing the action and the resources it wants (for example a command). Choose **Allow once**, **Always allow**, or **Deny**. The reply continues after your answer. Time spent waiting for you doesn't count towards the reply timeout.
 
 Only requests from the open chat can be answered from the banner.
+
+### Questions from the model
+
+When the model asks a question, a form appears above the message box. Fill it in and choose **Send answers**, or **Cancel** if you don't want to answer. The form supports text (including email, link and date fields), numbers, true/false choices, multiple choices, and links to open in the browser. Fields that depend on another answer appear only when that answer matches. Required fields are checked before anything is sent.
+
+## UI Features
+
+- **Model Selection**: Search through available models with the model picker
+- **History Management**: Access past chats using the history button
+- **Real-time Status**: Connection status and session statistics displayed
+- **Permission Handling**: Visual banners for permission requests
+- **Form Support**: Interactive forms when models request additional information
+- **Stop Functionality**: Cancel ongoing replies with the stop button
 
 ## Security
 

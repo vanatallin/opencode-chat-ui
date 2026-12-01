@@ -49,6 +49,10 @@
       {
         "command": "opencode-chat-ui.setServerPassword",
         "title": "OpenCode: Set Server Password"
+      },
+      {
+        "command": "opencode-chat-ui.startChat",
+        "title": "OpenCode: Start Chat"
       }
     ],
     "menus": {
@@ -85,6 +89,16 @@
           "minimum": 1,
           "maximum": 3600,
           "description": "How long to wait for OpenCode to accept a message before showing a timeout error. Increase this if OpenCode is slow to start a reply."
+        },
+        "opencode-chat-ui.askBeforeActions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "websearch"
+          ],
+          "description": "Actions OpenCode must ask you about before running, in new chats (for example websearch). Each action is confirmed with the permission banner."
         }
       }
     }

@@ -21,9 +21,9 @@ function activate() {
     return context.subscriptions;
 }
 
-test('activation registers the view and the three commands', () => {
+test('activation registers the view and its commands', () => {
     const subscriptions = activate();
-    assert.equal(subscriptions.length, 4);
+    assert.equal(subscriptions.length, 5);
     for (const id of [
         'opencode-chat-ui.openChat',
         'opencode-chat-ui.newChat',

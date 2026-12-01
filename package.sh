@@ -1,17 +1,21 @@
 #!/bin/bash
 
-# Build script for OpenCode Chat UI extension
+# Build and package the OpenCode Chat UI extension
+
+set -e
 
 echo "Building OpenCode Chat UI extension..."
 
-# Install dependencies (if needed)
-# npm install
+# Install dependencies
+echo "Installing dependencies..."
+npm install
 
 # Compile TypeScript
 echo "Compiling TypeScript..."
 npm run compile
 
-echo "Build complete!"
-echo "To package the extension:"
-echo "1. Install vsce: npm install -g vsce"
-echo "2. Run: vsce package"
+# Package the extension
+echo "Packaging extension..."
+npm run package
+
+echo "Extension packaged as opencode-chat-ui-0.0.1.vsix"

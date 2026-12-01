@@ -56,6 +56,37 @@ export interface PermissionRequest {
 
 export type PermissionDecision = 'once' | 'always' | 'reject';
 
+/** A question the model asks, with the fields to fill in. */
+export interface FormInfo {
+    id: string;
+    sessionID: string;
+    title: string;
+    fields: FormField[];
+}
+
+export interface FormField {
+    key: string;
+    type: 'string' | 'number' | 'integer' | 'boolean' | 'multiselect' | 'external';
+    title?: string;
+    description?: string;
+    required?: boolean;
+    hidden?: boolean;
+    when?: { key: string; op: 'eq' | 'neq'; value: string | number | boolean }[];
+    format?: string;
+    minLength?: number;
+    maxLength?: number;
+    minimum?: number;
+    maximum?: number;
+    default?: boolean;
+    options?: { value: string; label: string; description?: string }[];
+    minItems?: number;
+    maxItems?: number;
+    url?: string;
+}
+
+/** Answers keyed by field key. */
+export type FormAnswer = Record<string, string | number | boolean | string[]>;
+
 /** What the model is doing so far in the current turn. */
 export interface ReplyProgress {
     /** True once the model has started its reply (an assistant message exists), even if no text has arrived yet. */
@@ -177,6 +208,40 @@ export class OpenCodeClient {
         return body.data;
     }
 
+    /** The ids of sessions that OpenCode reports as running right now. */
+    async listRunningSessionIds(): Promise<Set<string>> {
+        const body = await this.request<{ data: Record<string, { type?: string }> }>('GET', '/api/session/active');
+        return new Set(Object.keys(body.data ?? {}));
+    }
+
+    /** Stops the reply that is running in a session. The reply keeps what was written so far. */
+    async interruptSession(sessionId: string): Promise<void> {
+        await this.request('POST', `/api/session/${encodeURIComponent(sessionId)}/interrupt`);
+    }
+
+    /** Lists the questions waiting for an answer in a session. */
+    async listForms(sessionId: string): Promise<FormInfo[]> {
+        const body = await this.request<{ data: FormInfo[] }>('GET', `/api/session/${encodeURIComponent(sessionId)}/form`);
+        return body.data;
+    }
+
+    /** Sends the answers to a question. The server checks them against the question's fields. */
+    async replyForm(sessionId: string, formId: string, answer: FormAnswer): Promise<void> {
+        await this.request(
+            'POST',
+            `/api/session/${encodeURIComponent(sessionId)}/form/${encodeURIComponent(formId)}/reply`,
+            { answer }
+        );
+    }
+
+    /** Cancels a question, so the model gets no answer and can carry on or stop. */
+    async cancelForm(sessionId: string, formId: string): Promise<void> {
+        await this.request(
+            'DELETE',
+            `/api/session/${encodeURIComponent(sessionId)}/form/${encodeURIComponent(formId)}`
+        );
+    }
+
     /** Answers a permission request: allow once, always allow, or reject. */
     async replyPermission(sessionId: string, requestId: string, decision: PermissionDecision): Promise<void> {
         await this.request(
@@ -191,8 +256,14 @@ export class OpenCodeClient {
      * Creates a new session and returns its id. `directory` is the folder the session works in (the open
      * VS Code folder). Without it, OpenCode uses the folder its server was started in.
      */
-    async createSession(title: string, directory?: string): Promise<string> {
-        const payload = directory ? { title, location: { directory } } : { title };
+    async createSession(title: string, directory?: string, askBefore: string[] = []): Promise<string> {
+        // Each action in askBefore must be confirmed by the user before OpenCode runs it in this chat.
+        const permissions = askBefore.map(action => ({ action, resource: '*', effect: 'ask' as const }));
+        const payload = {
+            title,
+            ...(directory ? { location: { directory } } : {}),
+            ...(permissions.length > 0 ? { permissions } : {})
+        };
         const body = await this.request<{ data: { id: string } }>('POST', '/api/session', payload);
         return body.data.id;
     }
@@ -226,11 +297,13 @@ export class OpenCodeClient {
         onProgress: (progress: ReplyProgress) => void = () => undefined,
         shouldStop: () => boolean = () => false,
         onPermissions: (requests: PermissionRequest[]) => void = () => undefined,
+        onForms: (forms: FormInfo[]) => void = () => undefined,
         timeoutMs = 10 * 60 * 1000
     ): Promise<string> {
         let deadline = Date.now() + timeoutMs;
         let lastSnapshot = '';
         let lastPermissions = '';
+        let lastForms = '';
 
         while (Date.now() < deadline) {
             if (shouldStop()) {
@@ -250,7 +323,21 @@ export class OpenCodeClient {
                 lastPermissions = permissionSnapshot;
                 onPermissions(pending);
             }
-            if (pending.length > 0) {
+
+            // Questions from the model are reported the same way.
+            let questions: FormInfo[] = [];
+            try {
+                questions = await this.listForms(sessionId);
+            } catch {
+                // Older servers may not have the form routes.
+            }
+            const formSnapshot = JSON.stringify(questions.map(form => form.id));
+            if (formSnapshot !== lastForms) {
+                lastForms = formSnapshot;
+                onForms(questions);
+            }
+
+            if (pending.length > 0 || questions.length > 0) {
                 deadline += 1000;
             }
             const body = await this.request<{ data: ApiMessage[] }>(
@@ -272,6 +359,11 @@ export class OpenCodeClient {
 
                 const idle = newer.find(m => m.type === 'idle');
                 if (idle) {
+                    if (idle.outcome === 'interrupted') {
+                        // The user stopped the reply on purpose: keep what was written and say so.
+                        const written = progress.answer.trim();
+                        return written ? `${written}\n\n*Stopped.*` : '*Stopped.*';
+                    }
                     if (idle.outcome && idle.outcome !== 'succeeded') {
                         throw new Error(
                             `OpenCode could not get a reply from ${modelLabel} (run ${idle.outcome}). ` +

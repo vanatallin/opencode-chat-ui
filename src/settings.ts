@@ -11,6 +11,8 @@ export interface ExtensionSettings {
     serverUrl: string;
     ollamaUrl: string;
     sendTimeoutSeconds: number;
+    /** Actions (for example "websearch") that OpenCode must ask about before running, in new chats. */
+    askBeforeActions: string[];
     /** Deprecated plain-text setting, read only as a fallback. */
     legacyPassword: string;
 }
@@ -22,6 +24,7 @@ export function readSettings(): ExtensionSettings {
         serverUrl: config.get<string>('serverUrl') || DEFAULT_SERVER_URL,
         ollamaUrl: config.get<string>('ollamaUrl') || DEFAULT_OLLAMA_URL,
         sendTimeoutSeconds: Math.min(3600, Math.max(1, timeout)),
+        askBeforeActions: (config.get<string[]>('askBeforeActions') ?? []).filter(action => typeof action === 'string' && action.trim() !== '').map(action => action.trim()),
         legacyPassword: config.get<string>('serverPassword') || ''
     };
 }

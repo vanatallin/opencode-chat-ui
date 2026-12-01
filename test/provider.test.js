@@ -358,3 +358,72 @@ test('a new chat works in the folder open in VS Code, not the folder the server 
     const session = [...server.sessions.values()][0];
     assert.equal(session.info.location.directory, '/Users/someone/projects/other-folder');
 });
+
+const lastForms = sent => messagesOf(sent, 'forms').pop();
+
+test('a question is shown, the reply waits for the answers, and the answers reach OpenCode', async () => {
+    server.options.askQuestion = true;
+    const page = await connectedView();
+    page.fromWebview({ command: 'sendMessage', text: 'ask me', modelId: 'opencode/m1' });
+    await waitFor(() => lastForms(page.sent) && lastForms(page.sent).forms.length === 1, 10000, 'question');
+
+    const form = lastForms(page.sent).forms[0];
+    assert.equal(form.title, 'Quick questions');
+    assert.deepEqual(form.fields.map(field => field.key), ['name', 'count', 'agree', 'reason']);
+
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    assert.equal(lastReply(page.sent), undefined, 'the reply waits for the answers');
+
+    page.fromWebview({ command: 'replyForm', formId: form.id, answer: { name: 'Ada', count: 3, agree: true } });
+    await waitFor(() => lastReply(page.sent), 10000, 'reply after answers');
+    assert.equal(lastReply(page.sent).text, 'Answered: {"name":"Ada","count":3,"agree":true}');
+    assert.equal(lastForms(page.sent).forms.length, 0, 'the question is removed once answered');
+});
+
+test('answers with keys the question does not ask for are dropped before they reach OpenCode', async () => {
+    server.options.askQuestion = true;
+    const page = await connectedView();
+    page.fromWebview({ command: 'sendMessage', text: 'ask me', modelId: 'opencode/m1' });
+    await waitFor(() => lastForms(page.sent) && lastForms(page.sent).forms.length === 1, 10000, 'question');
+    const formId = lastForms(page.sent).forms[0].id;
+
+    // "admin" is not a field of the question, so it is removed. "name" is required, so OpenCode rejects the answer.
+    page.fromWebview({ command: 'replyForm', formId, answer: { admin: true, count: 2 } });
+    await waitFor(() => page.sent.some(m => m.command === 'error'), 10000, 'rejection');
+
+    const sentAnswer = server.requests.filter(r => r.path.endsWith('/reply') && r.method === 'POST');
+    assert.equal(sentAnswer.length, 1, 'the answer was sent once');
+    assert.match(page.sent.find(m => m.command === 'error').text, /does not match the question/);
+    assert.equal(lastForms(page.sent).forms.length, 1, 'the question stays open for another try');
+
+    page.fromWebview({ command: 'replyForm', formId, answer: { name: 'Ada' } });
+    await waitFor(() => lastReply(page.sent), 10000, 'reply');
+});
+
+test('cancelling a question ends the reply without an answer', async () => {
+    server.options.askQuestion = true;
+    const page = await connectedView();
+    page.fromWebview({ command: 'sendMessage', text: 'ask me', modelId: 'opencode/m1' });
+    await waitFor(() => lastForms(page.sent) && lastForms(page.sent).forms.length === 1, 10000, 'question');
+
+    page.fromWebview({ command: 'cancelForm', formId: lastForms(page.sent).forms[0].id });
+    await waitFor(() => lastReply(page.sent), 10000, 'reply after cancel');
+    assert.equal(lastReply(page.sent).text, 'No answer given.');
+});
+
+test('answers and cancellations for questions that are not in this chat are ignored', async () => {
+    server.options.askQuestion = true;
+    const page = await connectedView();
+    page.fromWebview({ command: 'sendMessage', text: 'ask me', modelId: 'opencode/m1' });
+    await waitFor(() => lastForms(page.sent) && lastForms(page.sent).forms.length === 1, 10000, 'question');
+    const formId = lastForms(page.sent).forms[0].id;
+
+    page.fromWebview({ command: 'replyForm', formId: 'frm_not_real', answer: { name: 'x' } });
+    page.fromWebview({ command: 'cancelForm', formId: 'frm_not_real' });
+    await new Promise(resolve => setTimeout(resolve, 500));
+    assert.equal(server.requests.filter(r => r.method !== 'GET' && r.path.includes('/form/')).length, 0, 'nothing was sent to OpenCode');
+    assert.equal(lastForms(page.sent).forms.length, 1);
+
+    page.fromWebview({ command: 'replyForm', formId, answer: { name: 'Ada' } });
+    await waitFor(() => lastReply(page.sent), 10000, 'reply');
+});

@@ -5,6 +5,7 @@
     const messagesElement = document.getElementById('chat-messages');
     const inputElement = document.getElementById('message-input');
     const sendButton = document.getElementById('send-button');
+    const stopButton = document.getElementById('stop-button');
     const refreshButton = document.getElementById('refresh-button');
     const modelSearch = document.getElementById('model-search');
     const modelListElement = document.getElementById('model-list');
@@ -15,6 +16,7 @@
     const historySearch = document.getElementById('history-search');
     const historyList = document.getElementById('history-list');
     const statsElement = document.getElementById('session-stats');
+    const connectionStatus = document.getElementById('connection-status');
     const permissionBanner = document.getElementById('permission-banner');
 
     let busy = false;
@@ -32,6 +34,8 @@
         modelSearch.disabled = loading || models.length === 0;
         sendButton.disabled = busy || !hasModels || !selectedId;
         inputElement.disabled = !hasModels;
+        stopButton.hidden = !busy;
+        stopButton.disabled = false;
     }
 
     /**
@@ -410,6 +414,256 @@
         });
     });
 
+    // ----- Questions from the model -----
+
+    const formPanel = document.getElementById('form-panel');
+    const formValues = {};      // formId -> { fieldKey: value }
+    const formRefreshers = {};  // formId -> function that updates which fields are visible
+
+    function defaultValue(field) {
+        if (field.type === 'boolean') return field.default === true;
+        if (field.type === 'multiselect') return [];
+        return '';
+    }
+
+    /** Whether a field is shown, given its "when" conditions and the answers so far. */
+    function isVisible(field, values) {
+        return (field.when || []).every(condition => {
+            const current = values[condition.key];
+            return condition.op === 'neq' ? current !== condition.value : current === condition.value;
+        });
+    }
+
+    function labelFor(field) {
+        return field.title || field.key;
+    }
+
+    function buildField(field, values, refresh) {
+        const row = document.createElement('div');
+        row.className = 'form-field';
+        row.dataset.key = field.key;
+
+        const label = document.createElement('div');
+        label.className = 'form-label';
+        label.textContent = labelFor(field) + (field.required ? ' *' : '');
+        row.appendChild(label);
+
+        if (field.description) {
+            const hint = document.createElement('div');
+            hint.className = 'form-hint';
+            hint.textContent = field.description;
+            row.appendChild(hint);
+        }
+
+        if (field.type === 'external') {
+            const open = document.createElement('button');
+            open.type = 'button';
+            open.className = 'form-button';
+            open.textContent = 'Open';
+            open.addEventListener('click', () => vscode.postMessage({ command: 'openLink', href: field.url }));
+            row.appendChild(open);
+            return row;
+        }
+
+        if (field.type === 'boolean') {
+            const box = document.createElement('input');
+            box.type = 'checkbox';
+            box.checked = values[field.key] === true;
+            box.addEventListener('change', () => { values[field.key] = box.checked; refresh(); });
+            row.appendChild(box);
+            return row;
+        }
+
+        if (field.type === 'multiselect') {
+            (field.options || []).forEach(option => {
+                const choice = document.createElement('label');
+                choice.className = 'form-choice';
+                const box = document.createElement('input');
+                box.type = 'checkbox';
+                box.value = option.value;
+                box.checked = values[field.key].includes(option.value);
+                box.addEventListener('change', () => {
+                    values[field.key] = [...row.querySelectorAll('input[type="checkbox"]')]
+                        .filter(item => item.checked)
+                        .map(item => item.value);
+                    refresh();
+                });
+                const text = document.createElement('span');
+                text.textContent = option.label;
+                choice.append(box, text);
+                row.appendChild(choice);
+            });
+            return row;
+        }
+
+        const input = document.createElement('input');
+        input.className = 'form-input';
+        if (field.type === 'string') {
+            const formats = { email: 'email', uri: 'url', date: 'date', 'date-time': 'datetime-local' };
+            input.type = formats[field.format] || 'text';
+            if (field.minLength !== undefined) input.minLength = field.minLength;
+            if (field.maxLength !== undefined) input.maxLength = field.maxLength;
+        } else {
+            input.type = 'number';
+            input.step = field.type === 'integer' ? '1' : 'any';
+            if (typeof field.minimum === 'number') input.min = String(field.minimum);
+            if (typeof field.maximum === 'number') input.max = String(field.maximum);
+        }
+        input.value = values[field.key];
+        input.addEventListener('input', () => {
+            if (field.type === 'number' || field.type === 'integer') {
+                values[field.key] = input.value === '' ? '' : Number(input.value);
+            } else {
+                values[field.key] = input.value;
+            }
+            refresh();
+        });
+        row.appendChild(input);
+        return row;
+    }
+
+    /** Checks the answers, returning a list of problems (empty when all is well). */
+    function checkAnswers(form, values) {
+        const problems = [];
+        form.fields.forEach(field => {
+            if (field.type === 'external' || field.hidden || !isVisible(field, values)) return;
+            const value = values[field.key];
+            const empty = value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
+            if (field.required && empty) {
+                problems.push(`${labelFor(field)} is required.`);
+            }
+            if (empty) return;
+            if (field.type === 'multiselect') {
+                if (field.minItems && value.length < field.minItems) problems.push(`Choose at least ${field.minItems} for ${labelFor(field)}.`);
+                if (field.maxItems && value.length > field.maxItems) problems.push(`Choose at most ${field.maxItems} for ${labelFor(field)}.`);
+            }
+            if (field.type === 'number' || field.type === 'integer') {
+                if (!Number.isFinite(value)) problems.push(`${labelFor(field)} must be a number.`);
+                else if (field.type === 'integer' && !Number.isInteger(value)) problems.push(`${labelFor(field)} must be a whole number.`);
+                else if (typeof field.minimum === 'number' && value < field.minimum) problems.push(`${labelFor(field)} must be at least ${field.minimum}.`);
+                else if (typeof field.maximum === 'number' && value > field.maximum) problems.push(`${labelFor(field)} must be at most ${field.maximum}.`);
+            }
+        });
+        return problems;
+    }
+
+    function buildForm(form) {
+        const values = (formValues[form.id] = formValues[form.id] || {});
+        form.fields.forEach(field => {
+            if (!(field.key in values)) values[field.key] = defaultValue(field);
+        });
+
+        const card = document.createElement('div');
+        card.className = 'form-card';
+        card.dataset.formId = form.id;
+
+        const title = document.createElement('div');
+        title.className = 'form-title';
+        title.textContent = form.title;
+        card.appendChild(title);
+
+        const rows = form.fields.map(field => {
+            const row = buildField(field, values, () => refresh());
+            row.dataset.visible = '1';
+            card.appendChild(row);
+            return { field, row };
+        });
+
+        const error = document.createElement('div');
+        error.className = 'form-error';
+        error.hidden = true;
+        card.appendChild(error);
+
+        const actions = document.createElement('div');
+        actions.className = 'form-actions';
+        const submit = document.createElement('button');
+        submit.type = 'button';
+        submit.className = 'form-button';
+        submit.textContent = 'Send answers';
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'form-button cancel';
+        cancel.textContent = 'Cancel';
+        actions.append(submit, cancel);
+        card.appendChild(actions);
+
+        // A question with a single text box gets quick answers. The chosen text is sent as the answer.
+        if (form.fields.length === 1 && form.fields[0].type === 'string') {
+            const field = form.fields[0];
+            const quick = document.createElement('div');
+            quick.className = 'form-quick';
+            ['Allow now', 'Allow always in this session'].forEach(label => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'form-button quick';
+                button.textContent = label;
+                button.addEventListener('click', () => {
+                    values[field.key] = label;
+                    submitAnswers();
+                });
+                quick.appendChild(button);
+            });
+            const typeButton = document.createElement('button');
+            typeButton.type = 'button';
+            typeButton.className = 'form-button quick';
+            typeButton.textContent = 'Type your answer';
+            typeButton.addEventListener('click', () => {
+                const input = card.querySelector(`.form-field[data-key="${field.key}"] input`);
+                if (input) input.focus();
+            });
+            quick.appendChild(typeButton);
+            card.insertBefore(quick, actions);
+        }
+
+        function refresh() {
+            rows.forEach(({ field, row }) => {
+                row.hidden = field.hidden === true || !isVisible(field, values);
+            });
+        }
+        formRefreshers[form.id] = refresh;
+        refresh();
+
+        function submitAnswers() {
+            const problems = checkAnswers(form, values);
+            if (problems.length > 0) {
+                error.textContent = problems.join(' ');
+                error.hidden = false;
+                return;
+            }
+            const answer = {};
+            form.fields.forEach(field => {
+                if (field.type === 'external' || field.hidden || !isVisible(field, values)) return;
+                const value = values[field.key];
+                const empty = value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
+                if (!empty) answer[field.key] = value;
+            });
+            card.querySelectorAll('button').forEach(button => (button.disabled = true));
+            vscode.postMessage({ command: 'replyForm', formId: form.id, answer });
+        }
+
+        submit.addEventListener('click', submitAnswers);
+
+        cancel.addEventListener('click', () => {
+            card.querySelectorAll('button').forEach(button => (button.disabled = true));
+            vscode.postMessage({ command: 'cancelForm', formId: form.id });
+        });
+
+        return card;
+    }
+
+    function renderForms(forms) {
+        // Forget answers for questions that are no longer waiting.
+        Object.keys(formValues).forEach(id => {
+            if (!forms.some(form => form.id === id)) {
+                delete formValues[id];
+                delete formRefreshers[id];
+            }
+        });
+        formPanel.innerHTML = '';
+        formPanel.hidden = forms.length === 0;
+        forms.forEach(form => formPanel.appendChild(buildForm(form)));
+    }
+
     // ----- Chat history -----
 
     let historyItems = [];
@@ -464,6 +718,12 @@
             const title = document.createElement('div');
             title.className = 'history-title';
             title.textContent = item.title;
+            if (item.running) {
+                const dot = document.createElement('span');
+                dot.className = 'running-dot';
+                dot.title = 'Running';
+                title.prepend(dot);
+            }
 
             const meta = document.createElement('div');
             meta.className = 'history-meta';
@@ -496,6 +756,7 @@
         const message = event.data;
         switch (message.command) {
             case 'modelList':
+                connectionStatus.hidden = true;
                 setModels(message.models);
                 break;
             case 'progress':
@@ -505,6 +766,12 @@
                 finishPending(message.text);
                 break;
             case 'error':
+                if (message.transient) {
+                    // Connection problems are shown in the status line and cleared when the models load.
+                    connectionStatus.textContent = message.text;
+                    connectionStatus.hidden = false;
+                    break;
+                }
                 finishPending();
                 addMessage(message.text, 'error');
                 break;
@@ -532,6 +799,9 @@
             case 'permissions':
                 renderPermissions(message.requests);
                 break;
+            case 'forms':
+                renderForms(message.forms);
+                break;
             case 'stats':
                 statsElement.textContent = message.summary;
                 statsElement.title = message.detail;
@@ -547,6 +817,12 @@
     // ----- Controls -----
 
     sendButton.addEventListener('click', sendMessage);
+
+    stopButton.addEventListener('click', () => {
+        // Disabled until the reply has stopped, so the request is not sent twice.
+        stopButton.disabled = true;
+        vscode.postMessage({ command: 'stop' });
+    });
 
     // Links in replies open in the browser, through the extension (which only allows web and mail links).
     messagesElement.addEventListener('click', event => {

@@ -13,7 +13,7 @@ body {
 	background-color: var(--vscode-sideBar-background, #fff);
 }
 
-/* Layout */
+/* Chat container */
 .chat-container {
 	position: relative;
 	display: flex;
@@ -66,6 +66,22 @@ body {
 	cursor: default;
 }
 
+.text-button {
+	height: 26px;
+	padding: 0 8px;
+	color: var(--vscode-foreground, inherit);
+	background: transparent;
+	border: 1px solid var(--vscode-panel-border, #e1e4e8);
+	border-radius: 3px;
+	cursor: pointer;
+	font-size: 12px;
+}
+
+.text-button:hover {
+	background-color: var(--vscode-toolbar-hoverBackground, rgba(127, 127, 127, 0.15));
+}
+
+/* Model picker: search box with a list that opens below it */
 .model-picker {
 	position: relative;
 	flex: 1 1 100%;
@@ -135,6 +151,18 @@ body {
 	opacity: 0.7;
 }
 
+/* Connection problems, under the header */
+.connection-status {
+	padding: 4px 12px;
+	font-size: 11px;
+	color: var(--vscode-errorForeground, #b00020);
+	border-bottom: 1px solid var(--vscode-panel-border, #e1e4e8);
+}
+
+.connection-status[hidden] {
+	display: none;
+}
+
 /* Session totals under the header */
 .session-stats {
 	padding: 4px 12px;
@@ -173,6 +201,23 @@ body {
 	line-height: 1.5;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
+}
+
+.message.user .message-content {
+	color: #fff;
+	background-color: #0078d4;
+	border-bottom-right-radius: 0;
+}
+
+.message.assistant .message-content {
+	background-color: var(--vscode-editorWidget-background, #f6f8fa);
+	border-bottom-left-radius: 0;
+}
+
+.message.error .message-content {
+	color: var(--vscode-errorForeground, #b00020);
+	background-color: var(--vscode-inputValidation-errorBackground, #fdecea);
+	border: 1px solid var(--vscode-inputValidation-errorBorder, #f5c2c7);
 }
 
 /* Markdown in assistant replies (rendered by marked, sanitised by DOMPurify) */
@@ -280,24 +325,83 @@ body {
 	margin: 0.8em 0;
 }
 
-.message.user .message-content {
+/* Input area */
+.chat-input-area {
+	display: flex;
+	gap: 8px;
+	padding: 8px 12px;
+	border-top: 1px solid var(--vscode-panel-border, #e1e4e8);
+}
+
+.chat-input {
+	flex: 1;
+	min-width: 0;
+	padding: 6px 8px;
+	color: var(--vscode-input-foreground, inherit);
+	background-color: var(--vscode-input-background, #fff);
+	border: 1px solid var(--vscode-input-border, #e1e4e8);
+	border-radius: 3px;
+	font-size: 13px;
+	outline: none;
+}
+
+.chat-input:focus {
+	border-color: #0078d4;
+}
+
+.chat-input:disabled {
+	opacity: 0.6;
+}
+
+.send-button {
+	padding: 6px 14px;
 	color: #fff;
 	background-color: #0078d4;
-	border-bottom-right-radius: 0;
+	border: 1px solid #0078d4;
+	border-radius: 3px;
+	cursor: pointer;
+	font-size: 13px;
 }
 
-.message.assistant .message-content {
-	background-color: var(--vscode-editorWidget-background, #f6f8fa);
-	border-bottom-left-radius: 0;
+.send-button:hover:not(:disabled) {
+	background-color: #005a9e;
 }
 
-.message.error .message-content {
+.stop-button {
+	/* A fixed square, so the glyph size is the only thing that changes the look. */
+	width: 25px;
+	height: 25px;
+	margin-left: 8px;
+	padding: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	color: var(--vscode-errorForeground, #b00020);
-	background-color: var(--vscode-inputValidation-errorBackground, #fdecea);
-	border: 1px solid var(--vscode-inputValidation-errorBorder, #f5c2c7);
+	background: transparent;
+	border: 1px solid var(--vscode-errorForeground, #b00020);
+	border-radius: 3px;
+	cursor: pointer;
 }
 
-/* Live progress */
+.stop-button svg {
+	display: block;
+}
+
+.stop-button[hidden] {
+	display: none;
+}
+
+.stop-button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.send-button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+/* Live progress of a reply in progress */
 .message.pending .message-content {
 	border: 1px dashed var(--vscode-panel-border, #c8ccd0);
 }
@@ -340,67 +444,176 @@ body {
 	opacity: 0.6;
 }
 
-/* Input */
-.chat-input-area {
-	display: flex;
-	gap: 8px;
+/* Permission requests, shown above the input */
+.permission-banner {
 	padding: 8px 12px;
+	border-top: 1px solid var(--vscode-inputValidation-warningBorder, #cca700);
+	background-color: var(--vscode-inputValidation-warningBackground, rgba(204, 167, 0, 0.12));
+	font-size: 12px;
+}
+
+.permission-banner[hidden] {
+	display: none;
+}
+
+.permission-item + .permission-item {
+	margin-top: 8px;
+	padding-top: 8px;
 	border-top: 1px solid var(--vscode-panel-border, #e1e4e8);
 }
 
-.chat-input {
-	flex: 1;
-	min-width: 0;
-	padding: 6px 8px;
-	color: var(--vscode-input-foreground, inherit);
-	background-color: var(--vscode-input-background, #fff);
-	border: 1px solid var(--vscode-input-border, #e1e4e8);
+.permission-question {
+	margin-bottom: 4px;
+}
+
+.permission-resources {
+	display: block;
+	max-height: 96px;
+	overflow: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	font-family: var(--vscode-editor-font-family, monospace);
+	font-size: 11px;
+	padding: 4px 6px;
+	background-color: var(--vscode-textCodeBlock-background, rgba(127, 127, 127, 0.15));
 	border-radius: 3px;
-	font-size: 13px;
-	outline: none;
 }
 
-.chat-input:focus {
-	border-color: #0078d4;
+.permission-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 6px;
 }
 
-.chat-input:disabled {
-	opacity: 0.6;
-}
-
-.send-button {
-	padding: 6px 14px;
+.permission-button {
+	padding: 3px 10px;
 	color: #fff;
 	background-color: #0078d4;
 	border: 1px solid #0078d4;
 	border-radius: 3px;
 	cursor: pointer;
-	font-size: 13px;
+	font-size: 12px;
 }
 
-.send-button:hover:not(:disabled) {
-	background-color: #005a9e;
+.permission-button.deny {
+	color: var(--vscode-errorForeground, #b00020);
+	background: transparent;
+	border-color: var(--vscode-errorForeground, #b00020);
 }
 
-.send-button:disabled {
+.permission-button:disabled {
 	opacity: 0.5;
 	cursor: default;
 }
 
-/* Text button (History) */
-.text-button {
-	height: 26px;
-	padding: 0 8px;
-	color: var(--vscode-foreground, inherit);
-	background: transparent;
-	border: 1px solid var(--vscode-panel-border, #e1e4e8);
+/* Questions from the model, shown above the input */
+.form-panel {
+	max-height: 50vh;
+	overflow-y: auto;
+	padding: 8px 12px;
+	border-top: 1px solid var(--vscode-focusBorder, #0078d4);
+	background-color: var(--vscode-editorWidget-background, rgba(127, 127, 127, 0.08));
+	font-size: 12px;
+}
+
+.form-panel[hidden] {
+	display: none;
+}
+
+.form-card + .form-card {
+	margin-top: 12px;
+	padding-top: 12px;
+	border-top: 1px solid var(--vscode-panel-border, #e1e4e8);
+}
+
+.form-title {
+	font-weight: 600;
+	margin-bottom: 6px;
+}
+
+.form-field {
+	margin-bottom: 8px;
+}
+
+.form-field[hidden] {
+	display: none;
+}
+
+.form-label {
+	margin-bottom: 2px;
+}
+
+.form-hint {
+	margin-bottom: 4px;
+	font-size: 11px;
+	opacity: 0.7;
+}
+
+.form-input {
+	width: 100%;
+	padding: 4px 6px;
+	color: var(--vscode-input-foreground, inherit);
+	background-color: var(--vscode-input-background, #fff);
+	border: 1px solid var(--vscode-input-border, #e1e4e8);
+	border-radius: 3px;
+	font-size: 12px;
+}
+
+.form-choice {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 2px 0;
+}
+
+.form-error {
+	margin-top: 4px;
+	color: var(--vscode-errorForeground, #b00020);
+}
+
+.form-error[hidden] {
+	display: none;
+}
+
+.form-actions {
+	display: flex;
+	gap: 6px;
+	margin-top: 6px;
+}
+
+.form-quick {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 6px 0;
+}
+
+.form-button {
+	padding: 3px 10px;
+	color: #fff;
+	background-color: #0078d4;
+	border: 1px solid #0078d4;
 	border-radius: 3px;
 	cursor: pointer;
 	font-size: 12px;
 }
 
-.text-button:hover {
-	background-color: var(--vscode-toolbar-hoverBackground, rgba(127, 127, 127, 0.15));
+.form-button.quick {
+	background-color: var(--vscode-button-secondaryBackground, #3a3d41);
+	border-color: var(--vscode-button-secondaryBackground, #3a3d41);
+	color: var(--vscode-button-secondaryForeground, #fff);
+}
+
+.form-button.cancel {
+	color: var(--vscode-foreground, inherit);
+	background: transparent;
+	border-color: var(--vscode-panel-border, #c8ccd0);
+}
+
+.form-button:disabled {
+	opacity: 0.5;
+	cursor: default;
 }
 
 /* Chat history drawer */
@@ -486,6 +699,16 @@ body {
 	font-size: 13px;
 }
 
+.running-dot {
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	margin-right: 6px;
+	vertical-align: middle;
+	border-radius: 50%;
+	background-color: #d93025;
+}
+
 .history-meta {
 	margin-top: 2px;
 	font-size: 11px;
@@ -499,67 +722,4 @@ body {
 	padding: 12px;
 	font-size: 12px;
 	opacity: 0.7;
-}
-
-/* Permission requests, shown above the input */
-.permission-banner {
-	padding: 8px 12px;
-	border-top: 1px solid var(--vscode-inputValidation-warningBorder, #cca700);
-	background-color: var(--vscode-inputValidation-warningBackground, rgba(204, 167, 0, 0.12));
-	font-size: 12px;
-}
-
-.permission-banner[hidden] {
-	display: none;
-}
-
-.permission-item + .permission-item {
-	margin-top: 8px;
-	padding-top: 8px;
-	border-top: 1px solid var(--vscode-panel-border, #e1e4e8);
-}
-
-.permission-question {
-	margin-bottom: 4px;
-}
-
-.permission-resources {
-	display: block;
-	max-height: 96px;
-	overflow: auto;
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-	font-family: var(--vscode-editor-font-family, monospace);
-	font-size: 11px;
-	padding: 4px 6px;
-	background-color: var(--vscode-textCodeBlock-background, rgba(127, 127, 127, 0.15));
-	border-radius: 3px;
-}
-
-.permission-actions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-	margin-top: 6px;
-}
-
-.permission-button {
-	padding: 3px 10px;
-	color: #fff;
-	background-color: #0078d4;
-	border: 1px solid #0078d4;
-	border-radius: 3px;
-	cursor: pointer;
-	font-size: 12px;
-}
-
-.permission-button.deny {
-	color: var(--vscode-errorForeground, #b00020);
-	background: transparent;
-	border-color: var(--vscode-errorForeground, #b00020);
-}
-
-.permission-button:disabled {
-	opacity: 0.5;
-	cursor: default;
 }

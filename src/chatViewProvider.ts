@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { AvailableModel, OpenCodeClient, PermissionDecision, PermissionRequest, toTranscript } from './openCodeClient';
+import { AvailableModel, FormAnswer, FormInfo, OpenCodeClient, PermissionDecision, PermissionRequest, toTranscript } from './openCodeClient';
 import { listInstalledOllamaModels, normalizeOllamaName } from './ollama';
 import { readSettings, resolvePassword } from './settings';
 import { describeStats } from './sessionStats';
@@ -20,6 +20,10 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
     private transcript: ChatEntry[] = [];
     /** Permission requests currently waiting for the user in the visible chat. */
     private pendingPermissions: PermissionRequest[] = [];
+    /** Questions from the model currently waiting for an answer in the visible chat. */
+    private pendingForms: FormInfo[] = [];
+    /** Set when the user presses Stop; applied to the run as soon as the message has been sent. */
+    private stopRequested = false;
     /** Context window sizes by "providerID/modelID", from the model list. */
     private modelContextLimits = new Map<string, number>();
 
@@ -71,6 +75,7 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
             this.transcript = toTranscript(messages);
             this.post({ command: 'restore', messages: this.transcript });
             void this.sendStats(sessionId);
+            void this.watchIfRunning(sessionId);
         } catch (error) {
             this.postError(error);
         }
@@ -94,11 +99,56 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
         }
     }
 
+    /**
+     * A chat that is still running (started elsewhere, or before it was opened here) is shown as busy, so the
+     * stop button is available. The busy state clears when OpenCode reports the run has finished, or when
+     * another chat is opened.
+     */
+    private async watchIfRunning(sessionId: string) {
+        const run = this.runId;
+        const client = await this.createClient();
+        try {
+            if (!(await client.listRunningSessionIds()).has(sessionId)) {
+                return;
+            }
+        } catch {
+            return;
+        }
+        if (run !== this.runId) {
+            return;
+        }
+        this.busy = true;
+        this.post({ command: 'busy', busy: true });
+
+        while (run === this.runId) {
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            if (run !== this.runId) {
+                return;
+            }
+            try {
+                if (!(await client.listRunningSessionIds()).has(sessionId)) {
+                    break;
+                }
+            } catch {
+                break;
+            }
+        }
+        if (run === this.runId) {
+            this.setBusy(false);
+            void this.sendStats(sessionId);
+        }
+    }
+
     /** Lists recent chats for the history menu. */
     private async sendHistory() {
         try {
-            const sessions = await (await this.createClient()).listSessions();
-            const items: HistoryItem[] = sessions.map(session => ({ ...session }));
+            const client = await this.createClient();
+            const [sessions, running] = await Promise.all([
+                client.listSessions(),
+                // If the running list can't be read, show the history without the indicator.
+                client.listRunningSessionIds().catch(() => new Set<string>())
+            ]);
+            const items: HistoryItem[] = sessions.map(session => ({ ...session, running: running.has(session.id) }));
             this.post({ command: 'history', items });
         } catch (error) {
             this.post({ command: 'history', items: [] });
@@ -112,6 +162,7 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
         this.busy = false;
         this.post({ command: 'busy', busy: false });
         this.showPermissions([]);
+        this.showForms([]);
     }
 
     private async handleMessage(message: WebviewToExtension) {
@@ -142,6 +193,15 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
                 return;
             case 'replyPermission':
                 await this.answerPermission(message.requestId, message.decision);
+                return;
+            case 'replyForm':
+                await this.answerForm(message.formId, message.answer);
+                return;
+            case 'cancelForm':
+                await this.cancelForm(message.formId);
+                return;
+            case 'stop':
+                await this.stopReply();
                 return;
         }
     }
@@ -182,7 +242,9 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
             this.post({ command: 'modelList', models: visible.map(toModelOption) });
         } catch (error) {
             this.post({ command: 'modelList', models: [] });
-            this.postError(error);
+            // A connection problem is shown in the status line, not in the chat, and clears itself when the
+            // model list loads again.
+            this.post({ command: 'error', text: errorText(error), transient: true });
         }
     }
 
@@ -252,12 +314,13 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
         const isCurrent = () => run === this.runId;
 
         this.record('user', text);
+        this.stopRequested = false;
         this.setBusy(true);
         try {
             const client = await this.createClient();
             let sessionId = this.sessionId;
             if (!sessionId) {
-                sessionId = await client.createSession(titleFrom(text), openFolder());
+                sessionId = await client.createSession(titleFrom(text), openFolder(), readSettings().askBeforeActions);
                 if (!isCurrent()) {
                     return;
                 }
@@ -265,6 +328,9 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
             }
             await client.setModel(sessionId, model);
             const userMessageId = await client.sendPrompt(sessionId, text);
+            if (this.stopRequested && isCurrent()) {
+                await client.interruptSession(sessionId).catch(() => undefined);
+            }
             const reply = await client.waitForReply(
                 sessionId,
                 userMessageId,
@@ -278,6 +344,11 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
                 requests => {
                     if (isCurrent()) {
                         this.showPermissions(requests);
+                    }
+                },
+                forms => {
+                    if (isCurrent()) {
+                        this.showForms(forms);
                     }
                 }
             );
@@ -314,6 +385,82 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
         this.post({ command: 'busy', busy });
         if (!busy) {
             this.showPermissions([]);
+            this.showForms([]);
+        }
+    }
+
+    /** Remembers the questions waiting for an answer and shows them in the chat. */
+    private showForms(forms: FormInfo[]) {
+        this.pendingForms = forms;
+        this.post({ command: 'forms', forms });
+    }
+
+    /**
+     * Sends the user's answers to a question. Only answers to questions in the current chat are accepted,
+     * and only for the fields the question defines. Each value must be text, a number, a true/false value
+     * or a list of text values.
+     */
+    private async answerForm(formId: string, answer: FormAnswer) {
+        const form = this.pendingForms.find(item => item.id === formId);
+        if (!form || !this.sessionId || form.sessionID !== this.sessionId) {
+            return;
+        }
+        if (!answer || typeof answer !== 'object' || Array.isArray(answer)) {
+            return;
+        }
+
+        const fields = new Map(form.fields.map(field => [field.key, field]));
+        const clean: FormAnswer = {};
+        for (const [key, value] of Object.entries(answer)) {
+            const field = fields.get(key);
+            if (!field || field.type === 'external') {
+                continue;
+            }
+            if ((typeof value === 'number' && Number.isFinite(value)) || typeof value === 'string' || typeof value === 'boolean') {
+                clean[key] = value;
+            } else if (Array.isArray(value) && value.every(item => typeof item === 'string')) {
+                clean[key] = value;
+            }
+        }
+
+        try {
+            await (await this.createClient()).replyForm(this.sessionId, formId, clean);
+            this.showForms(this.pendingForms.filter(item => item.id !== formId));
+        } catch (error) {
+            this.postError(error);
+        }
+    }
+
+    /**
+     * Stops the reply running in the visible chat. OpenCode then finishes the run, and the reply shows as
+     * stopped, keeping the text written so far.
+     */
+    private async stopReply() {
+        if (!this.busy) {
+            return;
+        }
+        // Stop is also applied once the message has been sent, in case it is pressed before that.
+        this.stopRequested = true;
+        if (!this.sessionId) {
+            return;
+        }
+        try {
+            await (await this.createClient()).interruptSession(this.sessionId);
+        } catch (error) {
+            this.postError(error);
+        }
+    }
+
+    private async cancelForm(formId: string) {
+        const form = this.pendingForms.find(item => item.id === formId);
+        if (!form || !this.sessionId || form.sessionID !== this.sessionId) {
+            return;
+        }
+        try {
+            await (await this.createClient()).cancelForm(this.sessionId, formId);
+            this.showForms(this.pendingForms.filter(item => item.id !== formId));
+        } catch (error) {
+            this.postError(error);
         }
     }
 
@@ -383,7 +530,7 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
                     <div class="chat-header">
                         <h2>OpenCode Chat</h2>
                         <div class="header-actions">
-                            <button class="text-button" id="history-button" title="Show earlier chats">History</button>
+                            <button class="icon-button" id="history-button" title="Show earlier chats" aria-label="Show earlier chats"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l3 2"></path></svg></button>
                             <button class="icon-button" id="refresh-button" title="Reconnect to OpenCode and reload models">&#x21bb;</button>
                         </div>
                         <div class="model-picker">
@@ -393,12 +540,15 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
                             <ul id="model-list" class="model-list" role="listbox" hidden></ul>
                         </div>
                     </div>
+                    <div class="connection-status" id="connection-status" hidden></div>
                     <div class="session-stats" id="session-stats" hidden></div>
                     <div class="chat-messages" id="chat-messages"></div>
                     <div class="permission-banner" id="permission-banner" hidden></div>
+                    <div class="form-panel" id="form-panel" hidden></div>
                     <div class="chat-input-area">
                         <input type="text" class="chat-input" id="message-input" placeholder="Type your message..." autocomplete="off">
                         <button class="send-button" id="send-button" disabled>Send</button>
+                        <button class="stop-button" id="stop-button" title="Stop the current reply" aria-label="Stop the current reply" hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect width="14" height="14" fill="currentColor"></rect></svg></button>
                     </div>
                     <div class="history-backdrop" id="history-backdrop"></div>
                     <aside class="history-drawer" id="history-drawer" aria-label="Chat history">
@@ -416,6 +566,10 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
             </body>
             </html>`;
     }
+}
+
+function errorText(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
 }
 
 function toModelOption(model: AvailableModel): ModelOption {

@@ -11,7 +11,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
  *   replyDelayMs    how long a reply takes after it is accepted
  */
 async function startFakeOpenCode(options = {}) {
-    const opts = { password: 'test-pass', promptDelayMs: 0, replyDelayMs: 300, modelsLoadAfterMs: 0, askPermission: false, ...options };
+    const opts = { password: 'test-pass', promptDelayMs: 0, replyDelayMs: 300, modelsLoadAfterMs: 0, askPermission: false, askQuestion: false, ...options };
     // Until this time the model list is empty, as when OpenCode is still loading its providers.
     const modelsReadyAt = Date.now() + opts.modelsLoadAfterMs;
     const sessions = new Map(); // id -> { info, model, messages (oldest first) }
@@ -92,6 +92,17 @@ async function startFakeOpenCode(options = {}) {
                     .slice(0, limit);
                 return json(res, 200, { data });
             }
+            if (req.method === 'GET' && url.pathname === '/api/session/active') {
+                // Sessions with a reply, question or permission request still in progress.
+                const data = {};
+                for (const [id, session] of sessions) {
+                    if (session.timer || session.forms.length > 0 || session.permissionRequests.length > 0) {
+                        data[id] = { type: 'running' };
+                    }
+                }
+                return json(res, 200, { data });
+            }
+
             if (req.method === 'POST' && url.pathname === '/api/session') {
                 const id = `ses_${++seq}`;
                 const info = {
@@ -104,7 +115,17 @@ async function startFakeOpenCode(options = {}) {
                     // Like OpenCode: the folder asked for, otherwise the folder the server was started in.
                     location: { directory: body.location?.directory || '/fake' }
                 };
-                sessions.set(id, { info, model: null, messages: [], permissionRequests: [], lastDecision: null });
+                sessions.set(id, {
+                    info,
+                    permissionRules: body.permissions || [],
+                    model: null,
+                    messages: [],
+                    permissionRequests: [],
+                    lastDecision: null,
+                    forms: [],
+                    formAnswer: null,
+                    formCancelled: false
+                });
                 return json(res, 200, { data: info });
             }
 
@@ -126,6 +147,40 @@ async function startFakeOpenCode(options = {}) {
                 session.messages.push({ id: userId, type: 'user', text: body.text, time: { created: now() } });
                 session.info.time.updated = now();
                 const modelId = session.model ? session.model.id : '';
+                if (opts.askQuestion && modelId !== 'broken') {
+                    // The model asks questions. The reply waits until they are answered or cancelled.
+                    session.formAnswer = null;
+                    session.formCancelled = false;
+                    session.forms.push({
+                        id: `frm_${++seq}`,
+                        sessionID: session.info.id,
+                        title: 'Quick questions',
+                        fields: [
+                            { key: 'name', type: 'string', title: 'Your name', required: true },
+                            { key: 'count', type: 'integer', title: 'How many', minimum: 1, maximum: 5 },
+                            { key: 'agree', type: 'boolean', title: 'Agree?', default: false },
+                            { key: 'reason', type: 'string', title: 'Why not?', when: [{ key: 'agree', op: 'eq', value: false }] }
+                        ]
+                    });
+                    const finish = () => {
+                        if (session.forms.length > 0) {
+                            setTimeout(finish, 100);
+                            return;
+                        }
+                        const text = session.formCancelled ? 'No answer given.' : `Answered: ${JSON.stringify(session.formAnswer)}`;
+                        session.messages.push({
+                            id: `msg_${++seq}`,
+                            type: 'assistant',
+                            model: session.model,
+                            content: [{ type: 'text', text }],
+                            time: { created: now(), completed: now() },
+                            tokens: recordTurn(session)
+                        });
+                        session.messages.push({ id: `msg_${++seq}`, type: 'idle', outcome: 'succeeded', time: { created: now() } });
+                    };
+                    setTimeout(finish, opts.replyDelayMs);
+                    return json(res, 200, { data: { id: userId, sessionID: session.info.id, type: 'user' } });
+                }
                 if (opts.askPermission && modelId !== 'broken') {
                     // The model asks to run a command. The reply waits until the request is answered:
                     // an allow finishes the reply, a deny finishes it with a "Denied" answer.
@@ -175,7 +230,8 @@ async function startFakeOpenCode(options = {}) {
                     }, opts.replyDelayMs);
                     return json(res, 200, { data: { id: userId, sessionID: session.info.id, type: 'user' } });
                 }
-                setTimeout(() => {
+                session.timer = setTimeout(() => {
+                    session.timer = null;
                     if (modelId === 'broken') {
                         session.messages.push({ id: `msg_${++seq}`, type: 'idle', outcome: 'failed', time: { created: now() } });
                         return;
@@ -209,6 +265,48 @@ async function startFakeOpenCode(options = {}) {
                 }
                 session.permissionRequests.splice(index, 1);
                 session.lastDecision = body.decision;
+                return json(res, 200, {});
+            }
+
+            if (session && req.method === 'GET' && parts[3] === 'form' && parts.length === 4) {
+                return json(res, 200, { data: session.forms });
+            }
+
+            if (session && req.method === 'POST' && parts[3] === 'form' && parts[5] === 'reply') {
+                const formId = parts[4];
+                const form = session.forms.find(item => item.id === formId);
+                if (!form) {
+                    return json(res, 404, { _tag: 'FormNotFoundError', id: formId, message: `Form not found: ${formId}` });
+                }
+                const answer = body.answer || {};
+                const known = new Set(form.fields.map(field => field.key));
+                const unknown = Object.keys(answer).filter(key => !known.has(key));
+                const missing = form.fields.filter(field => field.required && (answer[field.key] === undefined || answer[field.key] === ''));
+                if (unknown.length > 0 || missing.length > 0) {
+                    return json(res, 400, { _tag: 'FormInvalidAnswerError', id: formId, message: 'The answer does not match the question.' });
+                }
+                session.forms = session.forms.filter(item => item.id !== formId);
+                session.formAnswer = answer;
+                return json(res, 204);
+            }
+
+            if (session && req.method === 'DELETE' && parts[3] === 'form' && parts.length === 5) {
+                const formId = parts[4];
+                if (!session.forms.some(item => item.id === formId)) {
+                    return json(res, 404, { _tag: 'FormNotFoundError', id: formId, message: `Form not found: ${formId}` });
+                }
+                session.forms = session.forms.filter(item => item.id !== formId);
+                session.formCancelled = true;
+                return json(res, 204);
+            }
+
+            if (session && req.method === 'POST' && parts[3] === 'interrupt') {
+                // Stops the reply in progress; the run ends as interrupted, as in OpenCode.
+                if (session.timer) {
+                    clearTimeout(session.timer);
+                    session.timer = null;
+                    session.messages.push({ id: `msg_${++seq}`, type: 'idle', outcome: 'interrupted', time: { created: now() } });
+                }
                 return json(res, 200, {});
             }
 
