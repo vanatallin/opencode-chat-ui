@@ -1,7 +1,7 @@
 {
   "name": "opencode-chat-ui",
   "displayName": "OpenCode Chat UI",
-  "version": "0.0.1",
+  "version": "0.0.3",
   "description": "A chat interface for OpenCode with model selection capabilities",
   "publisher": "vanatallin",
   "icon": "media/icon.png",
