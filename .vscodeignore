@@ -13,3 +13,4 @@ package.sh
 *.vsix
 .github/**
 playwright.config.js
+docs/**
