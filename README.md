@@ -101,7 +101,7 @@ When the model asks a question, a form appears above the message box. Fill it in
 
 ## Development
 
-You need Node.js 18 or newer and npm.
+You need Node.js 20 or newer and npm.
 
 ```sh
 npm install          # install dependencies (once, and after changing package.json)
@@ -144,7 +144,7 @@ Issues and pull requests are welcome at [github.com/vanatallin/opencode-chat-ui]
 
 ## Publisher
 
-This extension is published by **vanatallin** on the VS Code Marketplace.
+This extension is published by **vanatallin**. It is not on the VS Code Marketplace yet; install it from a `.vsix` file on the [releases page](https://github.com/vanatallin/opencode-chat-ui/releases).
 
 ## License
 
