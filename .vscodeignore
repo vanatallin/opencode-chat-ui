@@ -14,3 +14,5 @@ package.sh
 .github/**
 playwright.config.js
 docs/**
+AGENT.md
+test-results/**

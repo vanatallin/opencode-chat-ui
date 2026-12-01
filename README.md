@@ -4,6 +4,8 @@
 
 A VS Code sidebar chat for [OpenCode](https://opencode.ai). Pick a model configured in OpenCode and chat with it without leaving the editor.
 
+This is an unofficial, community-made extension. It is not affiliated with or endorsed by the OpenCode project.
+
 ![Chat sidebar: picking a model, sending a message, approving a permission request and opening the history](docs/chat-demo.gif)
 
 ## Features
@@ -27,14 +29,13 @@ A VS Code sidebar chat for [OpenCode](https://opencode.ai). Pick a model configu
 
 ## Installation
 
-1. Download the `.vsix` file from the [releases page](https://github.com/vanatallin/opencode-chat-ui/releases)
-2. In VS Code, open the Extensions view (`Ctrl+Shift+X` or `Cmd+Shift+X`)
-3. Click the three dots in the top right corner and select "Install from VSIX"
-4. Select the downloaded `.vsix` file
+Install **OpenCode Chat UI** from the VS Code Marketplace: open the Extensions view (`Ctrl+Shift+X` or `Cmd+Shift+X`), search for "OpenCode Chat UI", and click Install.
+
+To install a `.vsix` file instead, download it from the [releases page](https://github.com/vanatallin/opencode-chat-ui/releases), open the Extensions view, click the three dots in the top right corner, select "Install from VSIX", and pick the file.
 
 ## Setup
 
-Open the VS Code settings and set:
+Open the VS Code settings and set the following. `serverUrl` and `ollamaUrl` can only be set in your user settings, not in a project's `.vscode/settings.json`, so a project can't redirect the chat (and your saved password) to another server.
 
 | Setting | Default | Description |
 | --- | --- | --- |
@@ -144,7 +145,7 @@ Issues and pull requests are welcome at [github.com/vanatallin/opencode-chat-ui]
 
 ## Publisher
 
-This extension is published by **vanatallin**. It is not on the VS Code Marketplace yet; install it from a `.vsix` file on the [releases page](https://github.com/vanatallin/opencode-chat-ui/releases).
+This extension is published by **vanatallin**.
 
 ## License
 

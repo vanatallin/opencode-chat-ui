@@ -34,10 +34,6 @@ export function activate(context: vscode.ExtensionContext) {
                     password === '' ? 'Saved password removed.' : 'Password saved. Click reload in the chat to reconnect.'
                 );
             }
-        }),
-        // Register command to open the chat view
-        vscode.commands.registerCommand('opencode-chat-ui.startChat', () => {
-            return vscode.commands.executeCommand('opencode-chat-view.focus');
         })
     );
 }

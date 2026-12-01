@@ -14,8 +14,17 @@
     "vscode": "^1.79.0"
   },
   "categories": [
-    "AI"
+    "AI",
+    "Chat"
   ],
+  "keywords": [
+    "opencode",
+    "chat",
+    "ai",
+    "ollama",
+    "llm"
+  ],
+  "preview": true,
   "main": "./extension/out/extension.js",
   "contributes": {
     "viewsContainers": {
@@ -50,10 +59,6 @@
       {
         "command": "opencode-chat-ui.setServerPassword",
         "title": "OpenCode: Set Server Password"
-      },
-      {
-        "command": "opencode-chat-ui.startChat",
-        "title": "OpenCode: Start Chat"
       }
     ],
     "menus": {
@@ -71,6 +76,7 @@
         "opencode-chat-ui.serverUrl": {
           "type": "string",
           "default": "http://127.0.0.1:4096",
+          "scope": "machine",
           "description": "URL of the OpenCode server. Start it with `opencode serve`."
         },
         "opencode-chat-ui.serverPassword": {
@@ -82,6 +88,7 @@
         "opencode-chat-ui.ollamaUrl": {
           "type": "string",
           "default": "http://127.0.0.1:11434",
+          "scope": "machine",
           "description": "URL of Ollama. Ollama models that are not installed there are hidden from the model list."
         },
         "opencode-chat-ui.sendTimeoutSeconds": {
