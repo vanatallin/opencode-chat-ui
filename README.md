@@ -1,6 +1,10 @@
 # OpenCode Chat UI
 
+[![Tests](https://github.com/vanatallin/opencode-chat-ui/actions/workflows/test.yml/badge.svg)](https://github.com/vanatallin/opencode-chat-ui/actions/workflows/test.yml)
+
 A VS Code sidebar chat for [OpenCode](https://opencode.ai). Pick a model configured in OpenCode and chat with it without leaving the editor.
+
+![Chat sidebar: picking a model, sending a message, approving a permission request and opening the history](docs/chat-demo.gif)
 
 ## Features
 
@@ -23,7 +27,7 @@ A VS Code sidebar chat for [OpenCode](https://opencode.ai). Pick a model configu
 
 ## Installation
 
-1. Download the `.vsix` file from the releases
+1. Download the `.vsix` file from the [releases page](https://github.com/vanatallin/opencode-chat-ui/releases)
 2. In VS Code, open the Extensions view (`Ctrl+Shift+X` or `Cmd+Shift+X`)
 3. Click the three dots in the top right corner and select "Install from VSIX"
 4. Select the downloaded `.vsix` file
@@ -97,13 +101,15 @@ When the model asks a question, a form appears above the message box. Fill it in
 
 ## Development
 
-You need Node.js 18 or newer and npm.
+You need Node.js 20 or newer and npm.
 
 ```sh
-npm install        # install dependencies (once, and after changing package.json)
-npm run compile    # compile TypeScript to extension/out and copy the Markdown and sanitiser files to media/vendor
-npm test           # compile, then run the tests in test/
-npm run package    # compile, then build opencode-chat-ui-<version>.vsix in the project folder
+npm install          # install dependencies (once, and after changing package.json)
+npx playwright install chromium   # browser for the UI tests (once)
+npm run compile      # compile TypeScript to extension/out and copy the Markdown and sanitiser files to media/vendor
+npm test             # compile, then run the Node tests in test/*.test.js
+npm run test:ui      # run the browser tests in test/ui with Playwright
+npm run package      # compile, then build opencode-chat-ui-<version>.vsix in the project folder
 ```
 
 ### Try a development build in VS Code
@@ -128,11 +134,17 @@ Then reload VS Code. Use the version number from `package.json` in the file name
 
 ### Tests
 
-`npm test` runs the tests in `test/`. They use a fake OpenCode server and a simulated VS Code, so they don't need OpenCode or Ollama running.
+`npm test` runs the tests in `test/*.test.js`. They use a fake OpenCode server and a simulated VS Code, so they don't need OpenCode or Ollama running.
+
+`npm run test:ui` runs the browser tests in `test/ui/`. They load the real chat page in headless Chromium, using the same fake OpenCode server, so they check layout and the page's behaviour that the Node tests can't see.
+
+## Contributing
+
+Issues and pull requests are welcome at [github.com/vanatallin/opencode-chat-ui](https://github.com/vanatallin/opencode-chat-ui). Before opening a pull request, run `npm test` and `npm run test:ui`, and make sure both pass. Tests must not call a real OpenCode or Ollama server.
 
 ## Publisher
 
-This extension is published by **vanatallin** on the VS Code Marketplace.
+This extension is published by **vanatallin**. It is not on the VS Code Marketplace yet; install it from a `.vsix` file on the [releases page](https://github.com/vanatallin/opencode-chat-ui/releases).
 
 ## License
 
