@@ -101,7 +101,7 @@ When the model asks a question, a form appears above the message box. Fill it in
 
 ## Development
 
-You need Node.js 20 or newer and npm.
+You need Node.js 24 or newer and npm. (The tests also pass on Node 26.)
 
 ```sh
 npm install          # install dependencies (once, and after changing package.json)
