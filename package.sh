@@ -1,10 +1,10 @@
 #!/bin/bash
 
-# Build and package the Chat for OpenCode extension
+# Build and package the OpenCode Companion extension
 
 set -e
 
-echo "Building Chat for OpenCode extension..."
+echo "Building OpenCode Companion extension..."
 
 # Install dependencies
 echo "Installing dependencies..."

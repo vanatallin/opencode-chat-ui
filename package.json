@@ -1,7 +1,7 @@
 {
   "name": "opencode-chat-ui",
-  "displayName": "Chat for OpenCode",
-  "version": "0.0.4",
+  "displayName": "OpenCode Companion",
+  "version": "0.0.5",
   "description": "A chat interface for OpenCode with model selection capabilities",
   "publisher": "vanatallin",
   "icon": "media/icon.png",
@@ -71,7 +71,7 @@
       ]
     },
     "configuration": {
-      "title": "Chat for OpenCode",
+      "title": "OpenCode Companion",
       "properties": {
         "opencode-chat-ui.serverUrl": {
           "type": "string",

@@ -1,4 +1,4 @@
-# Chat for OpenCode
+# OpenCode Companion
 
 [![Tests](https://github.com/vanatallin/opencode-chat-ui/actions/workflows/test.yml/badge.svg)](https://github.com/vanatallin/opencode-chat-ui/actions/workflows/test.yml)
 
@@ -29,7 +29,7 @@ This is an unofficial, community-made extension. It is not affiliated with or en
 
 ## Installation
 
-Install **Chat for OpenCode** from the VS Code Marketplace: open the Extensions view (`Ctrl+Shift+X` or `Cmd+Shift+X`), search for "Chat for OpenCode", and click Install.
+Install **OpenCode Companion** from the VS Code Marketplace: open the Extensions view (`Ctrl+Shift+X` or `Cmd+Shift+X`), search for "OpenCode Companion", and click Install.
 
 To install a `.vsix` file instead, download it from the [releases page](https://github.com/vanatallin/opencode-chat-ui/releases), open the Extensions view, click the three dots in the top right corner, select "Install from VSIX", and pick the file.
 
