@@ -121,7 +121,7 @@
     "package": "npx @vscode/vsce package"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "@types/vscode": "^1.79.0",
     "dompurify": "^3.5.0",
