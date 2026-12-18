@@ -59,6 +59,14 @@
       {
         "command": "opencode-chat-ui.setServerPassword",
         "title": "OpenCode: Set Server Password"
+      },
+      {
+        "command": "opencode-chat-ui.startServer",
+        "title": "OpenCode: Start Server"
+      },
+      {
+        "command": "opencode-chat-ui.stopServer",
+        "title": "OpenCode: Stop Server"
       }
     ],
     "menus": {
@@ -91,12 +99,18 @@
           "scope": "machine",
           "description": "URL of Ollama. Ollama models that are not installed there are hidden from the model list."
         },
+        "opencode-chat-ui.opencodePath": {
+          "type": "string",
+          "default": "opencode",
+          "scope": "machine",
+          "description": "The opencode program that \"OpenCode: Start Server\" runs. Leave as \"opencode\" if it is on your PATH, or enter the full path to the executable (for example /Users/you/.opencode/bin/opencode). A leading ~ means your home folder."
+        },
         "opencode-chat-ui.sendTimeoutSeconds": {
           "type": "number",
           "default": 60,
           "minimum": 1,
           "maximum": 3600,
-          "description": "How long to wait for OpenCode to accept a message before showing a timeout error. Increase this if OpenCode is slow to start a reply."
+          "description": "How long to wait for OpenCode to answer a single request, such as accepting your message or reporting progress, before showing a timeout error. Increase this if OpenCode is slow to respond, for example while it loads a large local model. A reply that is still running is not cut off."
         },
         "opencode-chat-ui.askBeforeActions": {
           "type": "array",

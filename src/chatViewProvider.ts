@@ -3,7 +3,7 @@ import { AvailableModel, FormAnswer, FormInfo, OpenCodeClient, PermissionDecisio
 import { listInstalledOllamaModels, normalizeOllamaName } from './ollama';
 import { readSettings, resolvePassword } from './settings';
 import { describeStats } from './sessionStats';
-import { ChatEntry, ExtensionToWebview, HistoryItem, ModelOption, WebviewToExtension } from './types';
+import { ChatEntry, ExtensionToWebview, HistoryItem, ModelOption, Step, WebviewToExtension } from './types';
 
 export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
     private view?: vscode.WebviewView;
@@ -64,6 +64,11 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
         this.transcript = [];
         this.post({ command: 'reset' });
         this.post({ command: 'stats', summary: '', detail: '' });
+    }
+
+    /** Reconnects to OpenCode and reloads the model list, for example after the server was started. */
+    public async reconnect() {
+        await this.refresh();
     }
 
     /** Shows an earlier chat from OpenCode and continues it with the next message. */
@@ -331,11 +336,13 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
             if (this.stopRequested && isCurrent()) {
                 await client.interruptSession(sessionId).catch(() => undefined);
             }
+            let steps: Step[] = [];
             const reply = await client.waitForReply(
                 sessionId,
                 userMessageId,
                 `${model.providerID}/${model.id}`,
                 progress => {
+                    steps = progress.steps;
                     if (isCurrent()) {
                         this.post({ command: 'progress', ...progress });
                     }
@@ -355,7 +362,7 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
             if (!isCurrent()) {
                 return;
             }
-            this.record('assistant', reply);
+            this.record('assistant', reply, steps);
             this.post({ command: 'receiveMessage', text: reply });
             void this.sendStats(sessionId);
         } catch (error) {
@@ -501,8 +508,8 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
         this.post({ command: 'error', text });
     }
 
-    private record(role: ChatEntry['role'], text: string) {
-        this.transcript.push({ role, text });
+    private record(role: ChatEntry['role'], text: string, steps: Step[] = []) {
+        this.transcript.push({ role, text, ...(steps.length > 0 ? { steps } : {}) });
     }
 
     private post(message: ExtensionToWebview) {

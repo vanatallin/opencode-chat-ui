@@ -34,7 +34,7 @@ export type ExtensionToWebview =
     /** A transient error (such as an unreachable server) goes in the status line, not the chat. */
     | { command: 'error'; text: string; transient?: boolean }
     | { command: 'busy'; busy: boolean }
-    | { command: 'progress'; started: boolean; thinking: string; tools: { name: string; status: string }[]; answer: string }
+    | { command: 'progress'; started: boolean; steps: Step[]; answer: string }
     | { command: 'reset' }
     | { command: 'restore'; messages: ChatEntry[] }
     | { command: 'history'; items: HistoryItem[] }
@@ -55,8 +55,18 @@ export interface HistoryItem {
     running: boolean;
 }
 
+/** Something the model did on the way to its answer. The chat shows these folded into one line. */
+export type Step =
+    /** The model's reasoning. */
+    | { type: 'thinking'; text: string }
+    /** Text the model wrote before going on to use a tool, so it is not the final answer. */
+    | { type: 'note'; text: string }
+    | { type: 'tool'; name: string; status: string };
+
 /** One message in the visible transcript. */
 export interface ChatEntry {
     role: 'user' | 'assistant' | 'error';
     text: string;
+    /** For replies: what the model did before answering. */
+    steps?: Step[];
 }

@@ -52,7 +52,7 @@ test('a message gets live progress and then the final reply', async () => {
     assert.equal(lastReply(page.sent).text, 'Reply to: hello');
 
     const progress = messagesOf(page.sent, 'progress');
-    assert.ok(progress.some(p => p.thinking === 'Thinking about it'), 'thinking was shown while it ran');
+    assert.ok(progress.some(p => p.steps.some(step => step.text === 'Thinking about it')), 'thinking was shown while it ran');
     assert.ok(progress.some(p => p.started === true), 'the model was marked as started');
 
     const busy = messagesOf(page.sent, 'busy').map(m => m.busy);
@@ -101,7 +101,7 @@ test('history lists earlier chats, and opening one restores it and lets you cont
     const restore = page.sent.slice(before).find(m => m.command === 'restore');
     assert.deepEqual(restore.messages, [
         { role: 'user', text: 'remember this' },
-        { role: 'assistant', text: 'Reply to: remember this' }
+        { role: 'assistant', text: 'Reply to: remember this', steps: [{ type: 'thinking', text: 'Thinking about it' }] }
     ]);
 
     page.fromWebview({ command: 'sendMessage', text: 'and then this', modelId: 'opencode/m1' });
@@ -181,10 +181,10 @@ test('a tool call is reported as running, then completed, with its name', async 
     const page = await connectedView();
     page.fromWebview({ command: 'sendMessage', text: 'list files', modelId: 'opencode/m1' });
 
-    await waitFor(() => messagesOf(page.sent, 'progress').some(p => p.tools.some(t => t.status === 'running')), 10000, 'running tool');
+    await waitFor(() => messagesOf(page.sent, 'progress').some(p => p.steps.some(t => t.status === 'running')), 10000, 'running tool');
     await waitFor(() => lastReply(page.sent), 15000, 'reply');
 
-    const statuses = messagesOf(page.sent, 'progress').flatMap(p => p.tools.map(t => `${t.name}:${t.status}`));
+    const statuses = messagesOf(page.sent, 'progress').flatMap(p => p.steps.filter(t => t.type === 'tool').map(t => `${t.name}:${t.status}`));
     assert.ok(statuses.includes('bash:running'), 'the tool was shown as running');
     assert.ok(statuses.includes('bash:completed'), 'and later as completed');
     assert.ok(statuses.indexOf('bash:running') < statuses.lastIndexOf('bash:completed'));
@@ -246,7 +246,7 @@ test('reopening the sidebar restores the chat and its busy state', async () => {
     assert.ok(restore, 'the transcript is sent to the new webview');
     assert.deepEqual(restore.messages, [
         { role: 'user', text: 'keep this' },
-        { role: 'assistant', text: 'Reply to: keep this' }
+        { role: 'assistant', text: 'Reply to: keep this', steps: [{ type: 'thinking', text: 'Thinking about it' }] }
     ]);
     assert.equal(reopened.sent.find(m => m.command === 'busy').busy, false);
 });

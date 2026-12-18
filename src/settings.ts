@@ -5,11 +5,14 @@ export const PASSWORD_SECRET_KEY = 'opencode-chat-ui.serverPassword';
 
 const DEFAULT_SERVER_URL = 'http://127.0.0.1:4096';
 const DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434';
+const DEFAULT_OPENCODE_PATH = 'opencode';
 const DEFAULT_SEND_TIMEOUT_SECONDS = 60;
 
 export interface ExtensionSettings {
     serverUrl: string;
     ollamaUrl: string;
+    /** The opencode executable used by "OpenCode: Start Server": a name found on the PATH, or a full path. */
+    opencodePath: string;
     sendTimeoutSeconds: number;
     /** Actions (for example "websearch") that OpenCode must ask about before running, in new chats. */
     askBeforeActions: string[];
@@ -23,6 +26,7 @@ export function readSettings(): ExtensionSettings {
     return {
         serverUrl: config.get<string>('serverUrl') || DEFAULT_SERVER_URL,
         ollamaUrl: config.get<string>('ollamaUrl') || DEFAULT_OLLAMA_URL,
+        opencodePath: (config.get<string>('opencodePath') || '').trim() || DEFAULT_OPENCODE_PATH,
         sendTimeoutSeconds: Math.min(3600, Math.max(1, timeout)),
         askBeforeActions: (config.get<string[]>('askBeforeActions') ?? []).filter(action => typeof action === 'string' && action.trim() !== '').map(action => action.trim()),
         legacyPassword: config.get<string>('serverPassword') || ''

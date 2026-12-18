@@ -51,13 +51,69 @@
         }
     }
 
-    function addMessage(text, role) {
+    // ----- Steps: thinking, tool calls and notes, folded into one line -----
+
+    function firstLine(text) {
+        const line = text.split('\n').find(part => part.trim()) || '';
+        return line.replace(/^[\s#>*-]+/, '').replace(/[*_`]/g, '').trim();
+    }
+
+    function createSteps() {
+        const element = document.createElement('details'); // closed until the user opens it
+        element.className = 'steps';
+        element.hidden = true;
+        const summary = document.createElement('summary');
+        const label = document.createElement('span');
+        label.className = 'steps-label';
+        const preview = document.createElement('span');
+        preview.className = 'steps-preview';
+        summary.append(label, preview);
+        const body = document.createElement('div');
+        body.className = 'steps-body';
+        element.append(summary, body);
+        return { element, label, preview, body };
+    }
+
+    /** Fills the folded block. Whether it is open is left as the user set it. */
+    function renderSteps(view, steps) {
+        view.element.hidden = steps.length === 0;
+        if (steps.length === 0) return;
+
+        const current = steps[steps.length - 1];
+        const toolCount = steps.filter(step => step.type === 'tool').length;
+        view.label.textContent = toolCount ? `Thinking \u00B7 ${toolCount} tool ${toolCount === 1 ? 'call' : 'calls'}` : 'Thinking';
+        view.preview.textContent = current.type === 'tool' ? `${current.name} (${current.status})` : firstLine(current.text);
+
+        view.body.innerHTML = '';
+        steps.forEach(step => {
+            const line = document.createElement('div');
+            if (step.type === 'tool') {
+                line.className = `tool-line ${step.status}`;
+                line.textContent = `\u25B8 ${step.name} (${step.status})`;
+            } else {
+                line.className = `${step.type}-text`;
+                line.textContent = step.text; // textContent: model output is untrusted
+            }
+            view.body.appendChild(line);
+        });
+    }
+
+    function addMessage(text, role, steps) {
         const messageElement = document.createElement('div');
         messageElement.className = `message ${role}`;
 
         const contentElement = document.createElement('div');
         contentElement.className = 'message-content';
-        setRichText(contentElement, text, role === 'assistant');
+        if (steps && steps.length) {
+            const view = createSteps();
+            renderSteps(view, steps);
+            const answer = document.createElement('div');
+            answer.className = 'answer';
+            setRichText(answer, text, true);
+            contentElement.append(view.element, answer);
+        } else {
+            setRichText(contentElement, text, role === 'assistant');
+        }
 
         messageElement.appendChild(contentElement);
         messagesElement.appendChild(messageElement);
@@ -66,13 +122,13 @@
 
     // ----- Live progress of the reply in progress -----
 
-    let pending = null; // { element, thinking, thinkingText, tools, answer, status, startedAt, progress, timer }
+    let pending = null; // { element, steps, answer, status, startedAt, progress, timer }
 
     function pendingLabel(progress) {
         if (!progress) return 'Sent, waiting for OpenCode';
-        if (progress.tools.some(tool => tool.status !== 'completed' && tool.status !== 'error')) return 'Running tools';
+        if (progress.steps.some(step => step.type === 'tool' && step.status !== 'completed' && step.status !== 'error')) return 'Running tools';
         if (progress.answer) return 'Writing reply';
-        if (progress.thinking) return 'Thinking';
+        if (progress.steps.length) return 'Thinking';
         if (progress.started) return 'Model is working, no output yet (large prompts can take a while)';
         return 'Sent, waiting for the model to start';
     }
@@ -92,29 +148,18 @@
         const content = document.createElement('div');
         content.className = 'message-content';
 
-        const thinking = document.createElement('details');
-        thinking.className = 'thinking';
-        thinking.open = true;
-        thinking.hidden = true;
-        const summary = document.createElement('summary');
-        summary.textContent = 'Thinking';
-        const thinkingText = document.createElement('pre');
-        thinkingText.className = 'thinking-text';
-        thinking.append(summary, thinkingText);
-
-        const tools = document.createElement('div');
-        tools.className = 'tools';
+        const steps = createSteps();
         const answer = document.createElement('div');
         answer.className = 'answer';
         const status = document.createElement('div');
         status.className = 'status';
 
-        content.append(thinking, tools, answer, status);
+        content.append(steps.element, answer, status);
         element.appendChild(content);
         messagesElement.appendChild(element);
 
         pending = {
-            element, thinking, thinkingText, tools, answer, status,
+            element, steps, answer, status,
             startedAt: Date.now(), progress: null, timer: null
         };
         pending.timer = setInterval(updatePendingStatus, 1000);
@@ -126,24 +171,13 @@
         if (!pending) startPending();
         pending.progress = progress;
 
-        pending.thinking.hidden = !progress.thinking;
-        pending.thinkingText.textContent = progress.thinking; // textContent: model output is untrusted
-        pending.thinkingText.scrollTop = pending.thinkingText.scrollHeight;
-
-        pending.tools.innerHTML = '';
-        progress.tools.forEach(tool => {
-            const line = document.createElement('div');
-            line.className = `tool-line ${tool.status}`;
-            line.textContent = `\u25B8 ${tool.name} (${tool.status})`;
-            pending.tools.appendChild(line);
-        });
-
+        renderSteps(pending.steps, progress.steps);
         setRichText(pending.answer, progress.answer, true);
         updatePendingStatus();
         messagesElement.scrollTop = messagesElement.scrollHeight;
     }
 
-    /** Ends the live bubble. It keeps the thinking and tool lines, collapsed, and shows the final text if given. */
+    /** Ends the live bubble. It keeps the folded steps and shows the final text if given. */
     function finishPending(finalText) {
         if (!pending) {
             if (finalText !== undefined) addMessage(finalText, 'assistant');
@@ -155,11 +189,10 @@
 
         finished.status.remove();
         finished.element.classList.remove('pending');
-        finished.thinking.open = false;
         if (finalText !== undefined) {
             setRichText(finished.answer, finalText, true);
         }
-        if (!finished.answer.textContent && finished.thinking.hidden && finished.tools.childNodes.length === 0) {
+        if (!finished.answer.textContent && finished.steps.element.hidden) {
             finished.element.remove();
         }
         messagesElement.scrollTop = messagesElement.scrollHeight;
@@ -793,7 +826,7 @@
                 discardPending();
                 busy = false;
                 messagesElement.innerHTML = '';
-                message.messages.forEach(entry => addMessage(entry.text, entry.role));
+                message.messages.forEach(entry => addMessage(entry.text, entry.role, entry.steps));
                 updateControls();
                 break;
             case 'permissions':

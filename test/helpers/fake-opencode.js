@@ -9,6 +9,8 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
  *   password        expected basic-auth password
  *   promptDelayMs   how long the server takes to accept a message
  *   replyDelayMs    how long a reply takes after it is accepted
+ *   messageDelayOnceMs  makes the next message list slow by this long, once
+ *   port            the port to listen on (default: any free port)
  */
 async function startFakeOpenCode(options = {}) {
     const opts = { password: 'test-pass', promptDelayMs: 0, replyDelayMs: 300, modelsLoadAfterMs: 0, askPermission: false, askQuestion: false, ...options };
@@ -315,6 +317,12 @@ async function startFakeOpenCode(options = {}) {
             }
 
             if (session && req.method === 'GET' && parts[3] === 'message') {
+                if (opts.messageDelayOnceMs) {
+                    // A busy server: the next message list is slow once, then the server is back to normal.
+                    const delay = opts.messageDelayOnceMs;
+                    opts.messageDelayOnceMs = 0;
+                    await sleep(delay);
+                }
                 return json(res, 200, listPage(session, url.searchParams));
             }
 
@@ -322,7 +330,7 @@ async function startFakeOpenCode(options = {}) {
         });
     });
 
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    await new Promise(resolve => server.listen(opts.port || 0, '127.0.0.1', resolve));
     const { port } = server.address();
 
     return {

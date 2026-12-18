@@ -28,6 +28,14 @@ test('send timeout is clamped between 1 second and 1 hour, defaulting to 60 seco
     assert.equal(settings.readSettings().sendTimeoutSeconds, 120);
 });
 
+test('the opencode program defaults to "opencode" and ignores surrounding spaces', () => {
+    assert.equal(settings.readSettings().opencodePath, 'opencode');
+    stub.state.config.opencodePath = '   ';
+    assert.equal(settings.readSettings().opencodePath, 'opencode');
+    stub.state.config.opencodePath = '  /opt/opencode/bin/opencode ';
+    assert.equal(settings.readSettings().opencodePath, '/opt/opencode/bin/opencode');
+});
+
 test('password comes from the saved secret first, then the deprecated setting, then the environment', async () => {
     assert.equal(await settings.resolvePassword(stub.secrets), '');
 
@@ -71,7 +79,7 @@ test('toTranscript keeps user and assistant text and skips other messages', () =
     ]);
     assert.deepEqual(transcript, [
         { role: 'user', text: 'hello' },
-        { role: 'assistant', text: 'hi there' },
+        { role: 'assistant', text: 'hi there', steps: [{ type: 'thinking', text: 'hmm' }] },
         { role: 'user', text: 'second' }
     ]);
 });
@@ -79,4 +87,23 @@ test('toTranscript keeps user and assistant text and skips other messages', () =
 test('Ollama names without a tag are treated as :latest', () => {
     assert.equal(normalizeOllamaName('llama3'), 'llama3:latest');
     assert.equal(normalizeOllamaName('qwen3-coder:30b'), 'qwen3-coder:30b');
+});
+
+test('toTranscript makes one reply from several assistant messages, keeping only the final text as the answer', () => {
+    const say = (type, text) => ({ type, text });
+    const assistant = (...content) => ({ id: 'a', type: 'assistant', content });
+    const tool = { type: 'tool', name: 'bash', state: { status: 'completed' } };
+
+    const [, reply] = toTranscript([
+        { id: 'u', type: 'user', text: 'q' },
+        assistant(say('reasoning', 'think'), say('text', 'Let me look.'), tool),
+        assistant(say('text', 'It is fine.'))
+    ]);
+    assert.equal(reply.text, 'It is fine.');
+    assert.deepEqual(reply.steps.map(step => step.type), ['thinking', 'note', 'tool']);
+
+    // The model answered and then used one more tool: the answer must still be shown.
+    const [ended] = toTranscript([assistant(say('text', 'Done: 4.'), tool)]);
+    assert.equal(ended.text, 'Done: 4.');
+    assert.deepEqual(ended.steps.map(step => step.type), ['tool']);
 });

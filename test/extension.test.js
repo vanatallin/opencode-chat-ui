@@ -23,10 +23,12 @@ function activate() {
 
 test('activation registers the view and its commands', () => {
     const subscriptions = activate();
-    assert.equal(subscriptions.length, 4);
+    assert.equal(subscriptions.length, 7);
     for (const id of [
         'opencode-chat-ui.openChat',
         'opencode-chat-ui.newChat',
+        'opencode-chat-ui.startServer',
+        'opencode-chat-ui.stopServer',
         'opencode-chat-ui.setServerPassword'
     ]) {
         assert.ok(stub.state.commands.has(id), `${id} is registered`);
@@ -78,4 +80,44 @@ test('saving a password for a remote server over plain HTTP shows a warning', as
     assert.equal(level, 'warning');
     assert.match(message, /plain HTTP/);
     assert.equal(await stub.secrets.get('opencode-chat-ui.serverPassword'), 'typed-password', 'it is still saved');
+});
+
+test('Start Server runs OpenCode from the configured path, and Stop Server stops it', async () => {
+    const net = require('node:net');
+    const probe = net.createServer();
+    await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve));
+    const { port } = probe.address();
+    await new Promise(resolve => probe.close(resolve));
+    stub.state.config = {
+        serverUrl: `http://127.0.0.1:${port}`,
+        ollamaUrl: 'http://127.0.0.1:1',
+        opencodePath: path.join(__dirname, 'helpers', 'fake-opencode-bin.js')
+    };
+    const subscriptions = activate();
+    try {
+        await stub.state.commands.get('opencode-chat-ui.startServer')();
+        assert.deepEqual(stub.state.messages.pop(), ['info', 'OpenCode is running.']);
+        assert.ok(stub.state.output.join('').includes(`--port ${port}`));
+
+        await stub.state.commands.get('opencode-chat-ui.stopServer')();
+        assert.deepEqual(stub.state.messages.pop(), ['info', 'OpenCode stopped.']);
+
+        await stub.state.commands.get('opencode-chat-ui.stopServer')();
+        assert.match(stub.state.messages.pop()[1], /did not start an OpenCode server/);
+    } finally {
+        for (const subscription of subscriptions) {
+            subscription.dispose();
+        }
+    }
+});
+
+test('Start Server shows the reason when OpenCode cannot be started', async () => {
+    stub.state.config = { serverUrl: 'http://127.0.0.1:4096', opencodePath: '/no/such/opencode' };
+    activate();
+
+    await stub.state.commands.get('opencode-chat-ui.startServer')();
+
+    const [kind, text] = stub.state.messages.pop();
+    assert.equal(kind, 'error');
+    assert.match(text, /opencode-chat-ui\.opencodePath/);
 });

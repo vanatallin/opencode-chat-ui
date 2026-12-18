@@ -21,7 +21,7 @@ This is an unofficial, community-made extension. It is not affiliated with or en
 ## Requirements
 
 - OpenCode installed, with at least one provider configured
-- An OpenCode server running locally:
+- An OpenCode server running locally. The extension can start it for you (see [Start OpenCode from VS Code](#start-opencode-from-vs-code)), or you can start it yourself:
   ```sh
   opencode serve
   ```
@@ -41,9 +41,19 @@ Open the VS Code settings and set the following. `serverUrl` and `ollamaUrl` can
 | --- | --- | --- |
 | `opencode-chat-ui.serverUrl` | `http://127.0.0.1:4096` | URL of the OpenCode server. Change it if you start `opencode serve --port` with another port. |
 | `opencode-chat-ui.ollamaUrl` | `http://127.0.0.1:11434` | URL of Ollama. Ollama models that are not installed there are hidden from the model list. |
-| `opencode-chat-ui.sendTimeoutSeconds` | `60` | How long to wait for OpenCode to accept a message before showing a timeout error (1–3600). |
+| `opencode-chat-ui.opencodePath` | `opencode` | The program that **OpenCode: Start Server** runs. Leave it if `opencode` is on your PATH, otherwise enter the full path to the executable (for example `/Users/you/.opencode/bin/opencode`). A leading `~` means your home folder. Like the server URLs, it can only be set in your user settings. |
+| `opencode-chat-ui.sendTimeoutSeconds` | `60` | How long to wait for OpenCode to answer a single request, such as accepting your message or reporting progress, before showing a timeout error (1–3600). Raise it if OpenCode is slow to respond, for example while it loads a large local model. A reply that is still running is not cut off. |
 | `opencode-chat-ui.askBeforeActions` | `["websearch"]` | Actions that OpenCode must ask you about before running, in new chats. Answers appear in the permission banner. Set to `[]` to turn this off. Applies only to chats started from this extension. |
 | `opencode-chat-ui.serverPassword` | empty | **Deprecated.** Stored in plain text. Use the password command below instead. |
+
+### Start OpenCode from VS Code
+
+Run **OpenCode: Start Server** from the Command Palette. The extension runs `opencode serve` for you, on the address in `opencode-chat-ui.serverUrl` (by default `http://127.0.0.1:4096`), then reconnects the chat. Its output is shown in the **OpenCode Server** output panel.
+
+- If `opencode` is not on your PATH, set `opencode-chat-ui.opencodePath` to the full path of the executable.
+- You don't need to copy a password. The extension keeps the one you saved, or creates a random one, saves it in the OS keychain and gives it to OpenCode.
+- It only starts a server on this machine: `serverUrl` must be `localhost` or `127.0.0.1`, start with `http://` and include a port. If something is already listening there, nothing new is started.
+- The server runs in the first folder open in VS Code, and stops when VS Code closes. Run **OpenCode: Stop Server** to stop it sooner. Only a server this extension started is ever stopped, never one you started yourself.
 
 ### Server password
 
@@ -68,6 +78,10 @@ Under the header, a line shows the session's totals: input and output tokens, ca
 
 Each chat is one OpenCode session. Sessions live on the OpenCode server, so you can see them there too. The transcript is kept while VS Code is open, including when you close and reopen the sidebar. Reloading VS Code starts a new chat.
 
+### Thinking and tool calls
+
+Only the answer is shown in full. The model's thinking, its tool calls and anything it wrote between them are folded into one line above the answer, showing the first line of the current step. Click the line to expand it, and click again to fold it. Restored chats work the same way.
+
 ### Permission requests
 
 OpenCode asks before the model runs a command or changes a file, depending on your OpenCode permission settings. When it asks, a banner appears above the message box, showing the action and the resources it wants (for example a command). Choose **Allow once**, **Always allow**, or **Deny**. The reply continues after your answer. Time spent waiting for you doesn't count towards the reply timeout.
@@ -90,15 +104,14 @@ When the model asks a question, a form appears above the message box. Fill it in
 ## Security
 
 - The server password is kept in the OS keychain (see Server password above).
+- **Start Server** runs only the program named in `opencode-chat-ui.opencodePath`, which a project's settings cannot change, and only on a local address.
 - Replies are sanitised before display, and only web and mail links open.
 - Dependabot checks npm packages and GitHub Actions each week and opens pull requests for updates. `npm audit` reports known vulnerabilities in the dependencies.
 - The Markdown renderer and HTML sanitiser are copied from `node_modules` into `media/vendor` on every compile. To update them, run `npm update marked dompurify`, then `npm test`, then package a new release.
 
 ## Limitations
 
-- The extension doesn't start OpenCode for you.
-- While a reply runs, the chat shows the model's thinking, tool calls and answer as they arrive. Once the reply is finished, the answer replaces that view, and the thinking stays in a collapsed "Thinking" section.
-- Restored chats show the messages only, without thinking or tool calls.
+- A server started with **OpenCode: Start Server** stops when VS Code closes. If you want OpenCode to keep running, start it yourself with `opencode serve`.
 
 ## Development
 

@@ -11,7 +11,9 @@ const state = {
     /** What the next showInputBox call returns; undefined means the user cancelled. */
     nextInput: undefined,
     /** The folder open in VS Code, as a path. */
-    folder: undefined
+    folder: undefined,
+    /** Everything written to output channels. */
+    output: []
 };
 
 const secrets = {
@@ -25,6 +27,7 @@ const secrets = {
 };
 
 const vscodeStub = {
+    ProgressLocation: { Notification: 15 },
     Uri: {
         joinPath: (base, ...parts) => ({ fsPath: [base.fsPath, ...parts].join('/') }),
         file: fsPath => ({ fsPath }),
@@ -46,7 +49,18 @@ const vscodeStub = {
     window: {
         showInformationMessage: message => state.messages.push(['info', message]),
         showWarningMessage: message => state.messages.push(['warning', message]),
+        showErrorMessage: async message => {
+            state.messages.push(['error', message]);
+            return undefined; // the user closed the message without choosing a button
+        },
         showInputBox: async () => state.nextInput,
+        createOutputChannel: () => ({
+            append: text => state.output.push(text),
+            appendLine: line => state.output.push(`${line}\n`),
+            show() {},
+            dispose() {}
+        }),
+        withProgress: async (_options, task) => task({ report() {} }),
         registerWebviewViewProvider: () => ({ dispose() {} })
     },
     commands: {
@@ -87,6 +101,7 @@ function reset() {
     state.executed.length = 0;
     state.nextInput = undefined;
     state.folder = undefined;
+    state.output.length = 0;
     delete process.env.OPENCODE_SERVER_PASSWORD;
 }
 

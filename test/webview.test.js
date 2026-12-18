@@ -89,10 +89,11 @@ test('the live bubble shows the stage in words and keeps thinking after a failur
     page.click('#send-button');
 
     assert.match(page.$('.status').textContent, /waiting/i);
-    page.deliver({ command: 'progress', started: true, thinking: '', tools: [], answer: '' });
+    page.deliver({ command: 'progress', started: true, steps: [], answer: '' });
     assert.match(page.$('.status').textContent, /Model is working/);
-    page.deliver({ command: 'progress', started: true, thinking: 'Checking the figures', tools: [], answer: '' });
-    assert.equal(page.$('.thinking').hidden, false);
+    page.deliver({ command: 'progress', started: true, steps: [{ type: 'thinking', text: 'Checking the figures' }], answer: '' });
+    assert.equal(page.$('.steps').hidden, false);
+    assert.equal(page.$('.steps').open, false, 'folded by default');
     assert.equal(page.$('.thinking-text').textContent, 'Checking the figures');
 
     page.deliver({ command: 'error', text: 'OpenCode could not get a reply from opencode/x (run failed).' });
@@ -211,7 +212,7 @@ test('a running tool call is shown with its status, and stays in the finished re
     page.type('#message-input', 'list the files');
     page.click('#send-button');
 
-    page.deliver({ command: 'progress', started: true, thinking: '', tools: [{ name: 'bash', status: 'running' }], answer: '' });
+    page.deliver({ command: 'progress', started: true, steps: [{ type: 'tool', name: 'bash', status: 'running' }], answer: '' });
     assert.equal(page.$$('.tool-line').length, 1);
     assert.equal(page.$('.tool-line').textContent, '▸ bash (running)');
     assert.match(page.$('.status').textContent, /Running tools/);
@@ -394,4 +395,40 @@ test('the reload button asks the extension to reconnect and brings the models ba
 
     await waitFor(() => server.requests.some(r => r.path === '/api/location/reload'), 10000, 'reload request');
     await waitFor(() => !page.$('#model-search').disabled && page.$('#model-search').value === 'Model One (opencode)', 10000, 'models back');
+});
+
+test('steps are folded into one line that shows the first line of the current step', () => {
+    const page = standalonePage();
+    page.type('#message-input', 'question');
+    page.click('#send-button');
+
+    const steps = [{ type: 'thinking', text: '**Reading the code**\nThen more detail' }];
+    page.deliver({ command: 'progress', started: true, steps, answer: '' });
+    assert.equal(page.$('.steps').open, false);
+    assert.equal(page.$('.steps-preview').textContent, 'Reading the code');
+
+    page.$('.steps').open = true; // the user expands it
+    steps.push({ type: 'tool', name: 'bash', status: 'completed' }, { type: 'thinking', text: 'Checking <b>results</b>\nmore' });
+    page.deliver({ command: 'progress', started: true, steps, answer: '' });
+    assert.equal(page.$('.steps').open, true, 'an update does not close what the user opened');
+    assert.equal(page.$('.steps-label').textContent, 'Thinking \u00B7 1 tool call');
+    assert.equal(page.$('.steps-preview').textContent, 'Checking <b>results</b>', 'model text is shown as text');
+    assert.equal(page.$('.steps b'), null);
+
+    page.deliver({ command: 'receiveMessage', text: 'Final answer.' });
+    assert.equal(page.$$('.steps').length, 1);
+    assert.equal(page.$$('.answer').pop().textContent.trim(), 'Final answer.');
+});
+
+test('a restored reply shows the answer, with its steps folded', () => {
+    const page = standalonePage();
+    page.deliver({
+        command: 'restore',
+        messages: [
+            { role: 'user', text: 'q' },
+            { role: 'assistant', text: 'The answer.', steps: [{ type: 'thinking', text: 'Hmm' }] }
+        ]
+    });
+    assert.equal(page.$('.steps').open, false);
+    assert.equal(page.$('.answer').textContent.trim(), 'The answer.');
 });

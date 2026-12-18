@@ -1,10 +1,19 @@
 import * as http from 'http';
 import * as https from 'https';
-import { ChatEntry } from './types';
+import { ChatEntry, Step } from './types';
 import { contextUsedFrom, SessionStatsData, TokenUsage } from './sessionStats';
 
 /** Username OpenCode's server uses for HTTP basic auth. */
 const USERNAME = 'opencode';
+
+/** The shortest time any single request to OpenCode may take before it is given up on. */
+const MIN_REQUEST_TIMEOUT_MS = 15_000;
+
+/** True for errors that mean "the server was too slow or the connection dropped", not "the server is gone". */
+function isTransient(error: unknown): boolean {
+    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    return code === 'ETIMEDOUT' || code === 'ECONNRESET';
+}
 
 export interface ModelRef {
     providerID: string;
@@ -91,8 +100,9 @@ export type FormAnswer = Record<string, string | number | boolean | string[]>;
 export interface ReplyProgress {
     /** True once the model has started its reply (an assistant message exists), even if no text has arrived yet. */
     started: boolean;
-    thinking: string;
-    tools: { name: string; status: string }[];
+    /** Reasoning, tool calls and in-between text, in the order they happened. */
+    steps: Step[];
+    /** The text after the last tool call: the final answer once the reply has finished. */
     answer: string;
 }
 
@@ -116,9 +126,17 @@ export class OpenCodeClient {
     private readonly baseUrl: URL;
 
     /**
-     * @param sendTimeoutMs how long to wait for OpenCode to accept a message. Other requests use a shorter fixed timeout.
+     * @param sendTimeoutMs how long to wait for OpenCode to accept a message (the opencode-chat-ui.sendTimeoutSeconds
+     *   setting). Other requests wait at least {@link MIN_REQUEST_TIMEOUT_MS}, or this long if that is more, so a
+     *   busy server (for example one loading a large local model) does not fail the chat when the setting is raised.
+     * @param requestTimeoutMs how long any other single request may wait. Only tests change this.
      */
-    constructor(baseUrl: string, private readonly password: string, private readonly sendTimeoutMs = 60_000) {
+    constructor(
+        baseUrl: string,
+        private readonly password: string,
+        private readonly sendTimeoutMs = 60_000,
+        private readonly requestTimeoutMs = Math.max(MIN_REQUEST_TIMEOUT_MS, sendTimeoutMs)
+    ) {
         this.baseUrl = new URL(baseUrl);
     }
 
@@ -340,10 +358,21 @@ export class OpenCodeClient {
             if (pending.length > 0 || questions.length > 0) {
                 deadline += 1000;
             }
-            const body = await this.request<{ data: ApiMessage[] }>(
-                'GET',
-                `/api/session/${encodeURIComponent(sessionId)}/message`
-            );
+            let body: { data: ApiMessage[] };
+            try {
+                body = await this.request<{ data: ApiMessage[] }>(
+                    'GET',
+                    `/api/session/${encodeURIComponent(sessionId)}/message`
+                );
+            } catch (error) {
+                // A slow answer or a dropped connection says nothing about the reply, which keeps running on the
+                // server. Try again until the time limit, instead of giving up on a reply that may be fine.
+                if (isTransient(error)) {
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                    continue;
+                }
+                throw error;
+            }
 
             // The API lists newest first. Everything before the user message is a reply to it.
             const index = body.data.findIndex(m => m.id === userMessageId);
@@ -355,13 +384,19 @@ export class OpenCodeClient {
                 if (snapshot !== lastSnapshot) {
                     lastSnapshot = snapshot;
                     onProgress(progress);
+                    // The reply is moving, so the limit counts from the latest sign of life.
+                    deadline = Math.max(deadline, Date.now() + timeoutMs);
                 }
 
                 const idle = newer.find(m => m.type === 'idle');
                 if (idle) {
+                    const finished = withFinalAnswer(progress);
+                    if (finished !== progress) {
+                        onProgress(finished);
+                    }
                     if (idle.outcome === 'interrupted') {
                         // The user stopped the reply on purpose: keep what was written and say so.
-                        const written = progress.answer.trim();
+                        const written = finished.answer.trim();
                         return written ? `${written}\n\n*Stopped.*` : '*Stopped.*';
                     }
                     if (idle.outcome && idle.outcome !== 'succeeded') {
@@ -370,17 +405,26 @@ export class OpenCodeClient {
                             'Check that the model is installed and its provider (for example Ollama) is running.'
                         );
                     }
-                    return progress.answer.trim() || '(no text in reply)';
+                    return finished.answer.trim() || '(no text in reply)';
                 }
             }
 
             await new Promise(resolve => setTimeout(resolve, 1000));
+
+            // Out of time with no sign of life. A long tool call or a slow model can be silent for a while, so ask
+            // OpenCode whether the session is still running, and keep waiting if it is.
+            if (Date.now() >= deadline && !shouldStop()) {
+                const stillRunning = await this.listRunningSessionIds().then(ids => ids.has(sessionId), () => false);
+                if (stillRunning) {
+                    deadline = Date.now() + timeoutMs;
+                }
+            }
         }
 
-        throw new Error('Timed out waiting for OpenCode to reply.');
+        throw new Error('Timed out waiting for OpenCode to reply. It stopped responding and reported no activity.');
     }
 
-    private request<T = unknown>(method: string, path: string, payload?: unknown, timeoutMs = 15_000): Promise<T> {
+    private request<T = unknown>(method: string, path: string, payload?: unknown, timeoutMs = this.requestTimeoutMs): Promise<T> {
         const url = new URL(path, this.baseUrl);
         const transport = url.protocol === 'https:' ? https : http;
         const data = payload === undefined ? undefined : JSON.stringify(payload);
@@ -423,10 +467,12 @@ export class OpenCodeClient {
                 }
             );
 
-            req.on('timeout', () => req.destroy(new Error(`Timed out connecting to ${url.origin}.`)));
+            req.on('timeout', () =>
+                req.destroy(Object.assign(new Error(`Timed out waiting for ${url.origin} to answer.`), { code: 'ETIMEDOUT' }))
+            );
             req.on('error', (error: NodeJS.ErrnoException) => {
                 if (error.code === 'ECONNREFUSED' || error.code === 'ENOTFOUND') {
-                    reject(new Error(`Cannot reach OpenCode at ${url.origin}. Start it with "opencode serve", then click the reload button in the chat. Or fix opencode-chat-ui.serverUrl.`));
+                    reject(new Error(`Cannot reach OpenCode at ${url.origin}. Run "OpenCode: Start Server" from the Command Palette, or start it with "opencode serve", then click the reload button in the chat. Or fix opencode-chat-ui.serverUrl.`));
                     return;
                 }
                 reject(error);
@@ -439,32 +485,40 @@ export class OpenCodeClient {
     }
 }
 
-/** Turns stored messages (oldest first) into the chat transcript shown in the webview. */
 export function toTranscript(messages: ApiMessage[]): ChatEntry[] {
     const entries: ChatEntry[] = [];
+    // The assistant messages since the last user message: together they are one reply.
+    let reply: ApiMessage[] = [];
+
+    const endReply = () => {
+        const { steps, answer } = withFinalAnswer(collectProgress(reply));
+        reply = [];
+        const text = answer.trim();
+        if (text || steps.length > 0) {
+            entries.push({ role: 'assistant', text, ...(steps.length > 0 ? { steps } : {}) });
+        }
+    };
+
     for (const message of messages) {
         if (message.type === 'user') {
+            endReply();
             const text = message.text ?? message.payload?.text ?? '';
             if (text) {
                 entries.push({ role: 'user', text });
             }
         } else if (message.type === 'assistant') {
-            const text = (message.content ?? [])
-                .filter(part => part.type === 'text')
-                .map(part => part.text ?? '')
-                .join('\n')
-                .trim();
-            if (text) {
-                entries.push({ role: 'assistant', text });
-            }
+            reply.push(message);
         }
     }
+    endReply();
     return entries;
 }
 
 /** Builds the in-progress view of a reply from the assistant messages, oldest first. */
 function collectProgress(messages: ApiMessage[]): ReplyProgress {
-    const progress: ReplyProgress = { started: false, thinking: '', tools: [], answer: '' };
+    const progress: ReplyProgress = { started: false, steps: [], answer: '' };
+    // Text is the answer until a tool call follows it, which shows it was only a note along the way.
+    let text: string[] = [];
 
     for (const message of messages) {
         if (message.type !== 'assistant') {
@@ -472,14 +526,33 @@ function collectProgress(messages: ApiMessage[]): ReplyProgress {
         }
         progress.started = true;
         for (const part of message.content ?? []) {
-            if (part.type === 'reasoning') {
-                progress.thinking += part.text ?? '';
-            } else if (part.type === 'text') {
-                progress.answer += part.text ?? '';
+            if (part.type === 'reasoning' && part.text?.trim()) {
+                progress.steps.push({ type: 'thinking', text: part.text });
+            } else if (part.type === 'text' && part.text?.trim()) {
+                text.push(part.text);
             } else if (part.type === 'tool') {
-                progress.tools.push({ name: part.name ?? 'tool', status: part.state?.status ?? 'pending' });
+                progress.steps.push(...text.map(note => ({ type: 'note' as const, text: note })));
+                text = [];
+                progress.steps.push({ type: 'tool', name: part.name ?? 'tool', status: part.state?.status ?? 'pending' });
             }
         }
     }
+    progress.answer = text.join('\n\n');
     return progress;
+}
+
+/**
+ * For a finished reply. If the model ended on a tool call (for example updating a to-do list after answering),
+ * the last thing it wrote is its answer and must not stay folded away.
+ */
+function withFinalAnswer(progress: ReplyProgress): ReplyProgress {
+    if (progress.answer) {
+        return progress;
+    }
+    const last = progress.steps.map(step => step.type).lastIndexOf('note');
+    const note = progress.steps[last];
+    if (note?.type !== 'note') {
+        return progress;
+    }
+    return { ...progress, steps: progress.steps.filter((_, index) => index !== last), answer: note.text };
 }
