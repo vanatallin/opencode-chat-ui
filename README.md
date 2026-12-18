@@ -82,6 +82,19 @@ Each chat is one OpenCode session. Sessions live on the OpenCode server, so you 
 
 Only the answer is shown in full. The model's thinking, its tool calls and anything it wrote between them are folded into one line above the answer, showing the first line of the current step. Click the line to expand it, and click again to fold it. Restored chats work the same way.
 
+### MCP servers
+
+Type `/mcp` in the chat and press Enter, or run **OpenCode: Manage MCP Servers**. The list shows each server OpenCode knows for the open folder and whether it is connected, needs sign-in or failed. Choose a server to:
+
+- **Sign in** or **Sign out** (remote servers that use OAuth). Signing in opens your browser.
+- **Connect**, **Reconnect** or **Disconnect**. Disconnecting lasts until OpenCode restarts.
+- **Show resources** (choosing one copies its address) or **Show error**.
+- **Remove** it, after you confirm.
+
+**Add server** takes a web address or a command, and saves it in this project's `opencode.json` or in the one for all your projects. A file with comments is left alone: it opens, with the entry on your clipboard. Headers and environment variables can't be entered here; use **Open configuration file**. If OpenCode runs on another machine, added servers last only until it restarts.
+
+OpenCode doesn't report which tools a server offers, so they aren't listed. The connect, add and remove features use parts of OpenCode's API that it marks experimental (checked against OpenCode 2.4.2).
+
 ### Permission requests
 
 OpenCode asks before the model runs a command or changes a file, depending on your OpenCode permission settings. When it asks, a banner appears above the message box, showing the action and the resources it wants (for example a command). Choose **Allow once**, **Always allow**, or **Deny**. The reply continues after your answer. Time spent waiting for you doesn't count towards the reply timeout.

@@ -15,6 +15,8 @@ export type WebviewToExtension =
     | { command: 'selectModel'; modelId: string }
     | { command: 'newChat' }
     | { command: 'refresh' }
+    /** The user typed /mcp. */
+    | { command: 'manageMcp' }
     | { command: 'openHistory' }
     | { command: 'openSession'; sessionId: string }
     | { command: 'openLink'; href: string }

@@ -13,7 +13,19 @@ const state = {
     /** The folder open in VS Code, as a path. */
     folder: undefined,
     /** Everything written to output channels. */
-    output: []
+    output: [],
+    /** Answers for the next menus, in order: text that the chosen item's label contains, or undefined to close. */
+    picks: [],
+    /** Answers for the next input boxes, in order. */
+    inputs: [],
+    /** Every menu shown: its title and item labels. */
+    menus: [],
+    /** The button chosen in the next warning. */
+    warningChoice: undefined,
+    shownFiles: [],
+    clipboard: '',
+    /** Set to make the next progress notification look cancelled. */
+    cancelProgress: false
 };
 
 const secrets = {
@@ -34,6 +46,11 @@ const vscodeStub = {
         parse: value => ({ scheme: new URL(value).protocol.replace(/:$/, ''), toString: () => value })
     },
     env: {
+        clipboard: {
+            writeText: async text => {
+                state.clipboard = text;
+            }
+        },
         openExternal: async uri => {
             state.opened.push(uri.toString());
             return true;
@@ -48,19 +65,38 @@ const vscodeStub = {
     },
     window: {
         showInformationMessage: message => state.messages.push(['info', message]),
-        showWarningMessage: message => state.messages.push(['warning', message]),
+        showWarningMessage: async message => {
+            state.messages.push(['warning', message]);
+            return state.warningChoice;
+        },
+        showQuickPick: async (items, options) => {
+            state.menus.push({ title: options.title, labels: items.map(item => item.label) });
+            const wanted = state.picks.shift();
+            if (wanted === undefined) {
+                return undefined;
+            }
+            const found = items.find(item => item.label.includes(wanted));
+            if (!found) {
+                throw new Error(`No "${wanted}" in menu "${options.title}": ${items.map(item => item.label)}`);
+            }
+            return found;
+        },
+        showTextDocument: async uri => {
+            state.shownFiles.push(uri.fsPath);
+        },
         showErrorMessage: async message => {
             state.messages.push(['error', message]);
             return undefined; // the user closed the message without choosing a button
         },
-        showInputBox: async () => state.nextInput,
+        showInputBox: async () => (state.inputs.length ? state.inputs.shift() : state.nextInput),
         createOutputChannel: () => ({
             append: text => state.output.push(text),
             appendLine: line => state.output.push(`${line}\n`),
             show() {},
             dispose() {}
         }),
-        withProgress: async (_options, task) => task({ report() {} }),
+        withProgress: async (_options, task) =>
+            task({ report() {} }, { get isCancellationRequested() { return state.cancelProgress; } }),
         registerWebviewViewProvider: () => ({ dispose() {} })
     },
     commands: {
@@ -102,6 +138,13 @@ function reset() {
     state.nextInput = undefined;
     state.folder = undefined;
     state.output.length = 0;
+    state.picks.length = 0;
+    state.inputs.length = 0;
+    state.menus.length = 0;
+    state.shownFiles.length = 0;
+    state.warningChoice = undefined;
+    state.clipboard = '';
+    state.cancelProgress = false;
     delete process.env.OPENCODE_SERVER_PASSWORD;
 }
 

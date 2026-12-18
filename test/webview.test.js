@@ -432,3 +432,17 @@ test('a restored reply shows the answer, with its steps folded', () => {
     assert.equal(page.$('.steps').open, false);
     assert.equal(page.$('.answer').textContent.trim(), 'The answer.');
 });
+
+test('/mcp opens the MCP menu instead of being sent to the model, even while a reply runs', () => {
+    const page = standalonePage();
+    page.type('#message-input', 'a question');
+    page.click('#send-button');
+    const bubbles = page.$$('.message').length;
+
+    page.type('#message-input', ' /mcp ');
+    page.press('#message-input', 'Enter');
+
+    assert.equal(page.fromPage.at(-1).command, 'manageMcp');
+    assert.equal(page.$$('.message').length, bubbles, 'nothing was added to the chat');
+    assert.equal(page.$('#message-input').value, '');
+});

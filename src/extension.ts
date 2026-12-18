@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { OpenCodeChatViewProvider } from './chatViewProvider';
+import { manageMcpServers } from './mcp';
 import { OpenCodeServer } from './server';
 import { savePassword } from './settings';
 
@@ -20,6 +21,7 @@ export function activate(context: vscode.ExtensionContext) {
             provider.newChat();
             return vscode.commands.executeCommand('opencode-chat-view.focus');
         }),
+        vscode.commands.registerCommand('opencode-chat-ui.manageMcp', () => manageMcpServers(context.secrets)),
         vscode.commands.registerCommand('opencode-chat-ui.startServer', async () => {
             try {
                 const outcome = await vscode.window.withProgress(

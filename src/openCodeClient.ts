@@ -118,6 +118,51 @@ interface ApiMessage {
     tokens?: TokenUsage;
 }
 
+/** An MCP server as OpenCode reports it. */
+export interface McpServer {
+    name: string;
+    status: { status: 'connected' | 'pending' | 'disabled' | 'failed' | 'needs_auth'; error?: string };
+    title?: string;
+    /** Set for remote servers that can be signed in to. */
+    integrationID?: string;
+}
+
+/** How to reach an MCP server, in OpenCode's configuration format. */
+export type McpServerConfig = { type: 'local'; command: string[] } | { type: 'remote'; url: string };
+
+export interface McpResource {
+    server: string;
+    name: string;
+    uri: string;
+    description?: string;
+}
+
+export interface Integration {
+    id: string;
+    name: string;
+    methods: { id?: string; type: string; label?: string; form?: unknown[] }[];
+    connections: { type: string; id?: string; label?: string }[];
+}
+
+export interface OAuthAttempt {
+    attemptID: string;
+    url: string;
+    instructions: string;
+    /** "code": the user pastes a code back. "auto": OpenCode hears from the browser by itself. */
+    mode: 'auto' | 'code';
+    paste?: boolean;
+}
+
+export interface OAuthStatus {
+    status: 'pending' | 'complete' | 'failed' | 'expired';
+    message?: string;
+}
+
+/** Query that makes OpenCode answer for the given folder's configuration. */
+function locationQuery(directory?: string): string {
+    return directory ? `?location%5Bdirectory%5D=${encodeURIComponent(directory)}` : '';
+}
+
 /**
  * Minimal client for the OpenCode v2 HTTP API (started with `opencode serve`).
  * Uses Node's http/https modules so it works on the Node version bundled with VS Code.
@@ -422,6 +467,73 @@ export class OpenCodeClient {
         }
 
         throw new Error('Timed out waiting for OpenCode to reply. It stopped responding and reported no activity.');
+    }
+
+    // ----- MCP servers. `directory` picks the folder whose configuration applies. -----
+
+    async listMcpServers(directory?: string): Promise<McpServer[]> {
+        return (await this.request<{ data: McpServer[] }>('GET', `/api/mcp${locationQuery(directory)}`)).data;
+    }
+
+    /** Adds or replaces a server in the running OpenCode. It is not written to any configuration file. */
+    async addMcpServer(name: string, config: McpServerConfig, directory?: string): Promise<void> {
+        await this.request('PUT', `${this.mcpPath(name)}${locationQuery(directory)}`, { config });
+    }
+
+    /** Removes a server from the running OpenCode. */
+    async removeMcpServer(name: string, directory?: string): Promise<void> {
+        await this.request('DELETE', `${this.mcpPath(name)}${locationQuery(directory)}`);
+    }
+
+    async connectMcpServer(name: string, directory?: string): Promise<void> {
+        await this.request('POST', `${this.mcpPath(name)}/connect${locationQuery(directory)}`);
+    }
+
+    async disconnectMcpServer(name: string, directory?: string): Promise<void> {
+        await this.request('POST', `${this.mcpPath(name)}/disconnect${locationQuery(directory)}`);
+    }
+
+    /** Resources offered by the connected servers. */
+    async listMcpResources(directory?: string): Promise<McpResource[]> {
+        const body = await this.request<{ data: { resources: McpResource[] } }>('GET', `/api/mcp/resource${locationQuery(directory)}`);
+        return body.data.resources;
+    }
+
+    private mcpPath(name: string): string {
+        return `/api/experimental/mcp/${encodeURIComponent(name)}`;
+    }
+
+    // ----- Signing in -----
+
+    async getIntegration(id: string, directory?: string): Promise<Integration> {
+        return (await this.request<{ data: Integration }>('GET', `/api/integration/${encodeURIComponent(id)}${locationQuery(directory)}`)).data;
+    }
+
+    async startOAuth(integrationID: string, methodID: string, directory?: string): Promise<OAuthAttempt> {
+        const path = `/api/integration/${encodeURIComponent(integrationID)}/connect/oauth${locationQuery(directory)}`;
+        return (await this.request<{ data: OAuthAttempt }>('POST', path, { methodID })).data;
+    }
+
+    async getOAuthStatus(integrationID: string, attemptID: string, directory?: string): Promise<OAuthStatus> {
+        const path = `${this.attemptPath(integrationID, attemptID)}${locationQuery(directory)}`;
+        return (await this.request<{ data: OAuthStatus }>('GET', path)).data;
+    }
+
+    async completeOAuth(integrationID: string, attemptID: string, code: string, directory?: string): Promise<void> {
+        await this.request('POST', `${this.attemptPath(integrationID, attemptID)}/complete${locationQuery(directory)}`, { code });
+    }
+
+    async cancelOAuth(integrationID: string, attemptID: string, directory?: string): Promise<void> {
+        await this.request('DELETE', `${this.attemptPath(integrationID, attemptID)}${locationQuery(directory)}`);
+    }
+
+    /** Deletes a stored sign-in. */
+    async removeCredential(credentialID: string): Promise<void> {
+        await this.request('DELETE', `/api/credential/${encodeURIComponent(credentialID)}`);
+    }
+
+    private attemptPath(integrationID: string, attemptID: string): string {
+        return `/api/integration/${encodeURIComponent(integrationID)}/connect/oauth/${encodeURIComponent(attemptID)}`;
     }
 
     private request<T = unknown>(method: string, path: string, payload?: unknown, timeoutMs = this.requestTimeoutMs): Promise<T> {

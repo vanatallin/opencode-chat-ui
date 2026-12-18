@@ -67,6 +67,10 @@
       {
         "command": "opencode-chat-ui.stopServer",
         "title": "OpenCode: Stop Server"
+      },
+      {
+        "command": "opencode-chat-ui.manageMcp",
+        "title": "OpenCode: Manage MCP Servers"
       }
     ],
     "menus": {

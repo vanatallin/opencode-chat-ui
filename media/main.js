@@ -212,6 +212,12 @@
 
     function sendMessage() {
         const text = inputElement.value.trim();
+        // A command for the extension, not a message for the model, so it also works while a reply is running.
+        if (text === '/mcp') {
+            inputElement.value = '';
+            vscode.postMessage({ command: 'manageMcp' });
+            return;
+        }
         if (!text || busy || sendButton.disabled) {
             return;
         }

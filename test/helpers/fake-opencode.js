@@ -64,6 +64,81 @@ async function startFakeOpenCode(options = {}) {
         return { data: page, cursor: { previous: null, next } };
     }
 
+    // MCP servers and their sign-ins, shaped like OpenCode 2.4.2.
+    const mcp = {
+        servers: [],
+        credentials: [],
+        /** 'auto' or 'code'; an auto attempt completes after `pendingPolls` status checks. */
+        mode: 'auto',
+        pendingPolls: 1,
+        outcome: 'complete',
+        cancelled: false,
+        code: null,
+        url: 'https://auth.example.com/authorize'
+    };
+    const findMcp = name => mcp.servers.find(s => s.name === name);
+    let credentialSeq = 0;
+
+    function signedIn(integrationID) {
+        mcp.credentials.push({ type: 'credential', id: `cred_${++credentialSeq}`, label: 'default', method: 'oauth', integrationID });
+        mcp.servers.filter(s => s.integrationID === integrationID).forEach(s => (s.status = { status: 'connected' }));
+    }
+
+    function mcpRoute(req, res, url, parts, body) {
+        const time = { created: now(), expires: now() + 60000 };
+        const location = { directory: url.searchParams.get('location[directory]') || '/fake' };
+        const reply = data => json(res, 200, { location, data });
+        const route = `${req.method} ${url.pathname}`;
+        if (route === 'GET /api/mcp') return reply(mcp.servers);
+        if (route === 'GET /api/mcp/resource') {
+            return reply({ resources: [{ server: 'docs', name: 'Readme', uri: 'docs://readme' }], templates: [] });
+        }
+        if (parts[1] === 'experimental') {
+            const name = parts[3];
+            const found = findMcp(name);
+            if (req.method === 'PUT') {
+                mcp.servers = mcp.servers.filter(s => s.name !== name);
+                mcp.servers.push({ name, status: { status: 'connected' }, config: body.config });
+                return json(res, 204);
+            }
+            if (!found) return json(res, 404, { _tag: 'McpServerNotFoundError', message: `MCP server not found: ${name}` });
+            if (req.method === 'DELETE') mcp.servers = mcp.servers.filter(s => s !== found);
+            else found.status = { status: parts[4] === 'connect' ? 'connected' : 'disabled' };
+            return json(res, 204);
+        }
+        if (parts[1] === 'credential' && req.method === 'DELETE') {
+            mcp.credentials = mcp.credentials.filter(c => c.id !== parts[2]);
+            return json(res, 204);
+        }
+        const id = parts[2];
+        if (parts.length === 3) {
+            return reply({
+                id,
+                name: id,
+                methods: [{ id: 'oauth', type: 'oauth', label: id }],
+                connections: mcp.credentials.filter(c => c.integrationID === id)
+            });
+        }
+        if (parts.length === 5 && req.method === 'POST') {
+            return reply({ attemptID: 'con_1', url: mcp.url, instructions: 'Sign in', mode: mcp.mode, time });
+        }
+        if (parts[6] === 'complete') {
+            mcp.code = body.code;
+            signedIn(id);
+            return json(res, 204);
+        }
+        if (req.method === 'DELETE') {
+            mcp.cancelled = true;
+            return json(res, 204);
+        }
+        if (mcp.mode === 'auto') {
+            if (mcp.pendingPolls-- > 0) return reply({ status: 'pending', time });
+            if (mcp.outcome !== 'complete') return reply({ status: 'failed', message: 'access denied', time });
+            signedIn(id);
+        }
+        return reply({ status: 'complete', time });
+    }
+
     const server = http.createServer((req, res) => {
         let raw = '';
         req.on('data', chunk => (raw += chunk));
@@ -78,6 +153,10 @@ async function startFakeOpenCode(options = {}) {
             }
 
             const parts = url.pathname.split('/').filter(Boolean); // ['api', 'session', id, ...]
+
+            if (parts[1] === 'mcp' || parts[2] === 'mcp' || parts[1] === 'integration' || parts[1] === 'credential') {
+                return mcpRoute(req, res, url, parts, body);
+            }
 
             if (req.method === 'GET' && url.pathname === '/api/model') {
                 const ready = Date.now() >= modelsReadyAt;
@@ -339,6 +418,7 @@ async function startFakeOpenCode(options = {}) {
         options: opts,
         sessions,
         requests,
+        mcp,
         close: () => new Promise(resolve => server.close(resolve))
     };
 }

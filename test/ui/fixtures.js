@@ -96,7 +96,7 @@ const test = base.extend({
         await page.goto(`${baseUrl}/`);
         await expect(page.locator('#model-search')).toBeEnabled();
 
-        await use({ page, server, sent, baseUrl });
+        await use({ page, server, sent, baseUrl, provider });
 
         staticServer.closeAllConnections();
         await new Promise(resolve => staticServer.close(resolve));

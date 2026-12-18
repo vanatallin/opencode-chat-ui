@@ -23,10 +23,11 @@ function activate() {
 
 test('activation registers the view and its commands', () => {
     const subscriptions = activate();
-    assert.equal(subscriptions.length, 7);
+    assert.equal(subscriptions.length, 8);
     for (const id of [
         'opencode-chat-ui.openChat',
         'opencode-chat-ui.newChat',
+        'opencode-chat-ui.manageMcp',
         'opencode-chat-ui.startServer',
         'opencode-chat-ui.stopServer',
         'opencode-chat-ui.setServerPassword'
@@ -112,7 +113,12 @@ test('Start Server runs OpenCode from the configured path, and Stop Server stops
 });
 
 test('Start Server shows the reason when OpenCode cannot be started', async () => {
-    stub.state.config = { serverUrl: 'http://127.0.0.1:4096', opencodePath: '/no/such/opencode' };
+    // A port nothing listens on: the usual 4096 may have a real OpenCode on it.
+    const probe = require('node:net').createServer();
+    await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve));
+    const { port } = probe.address();
+    await new Promise(resolve => probe.close(resolve));
+    stub.state.config = { serverUrl: `http://127.0.0.1:${port}`, opencodePath: '/no/such/opencode' };
     activate();
 
     await stub.state.commands.get('opencode-chat-ui.startServer')();
