@@ -154,7 +154,7 @@ To chat for real you need `opencode serve` running, as described under Requireme
 
 ```sh
 npm run package
-code --install-extension opencode-chat-ui-0.0.1.vsix --force
+code --install-extension opencode-chat-ui-0.0.7.vsix --force
 ```
 
 Then reload VS Code. Use the version number from `package.json` in the file name.

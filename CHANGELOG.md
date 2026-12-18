@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.7
 
 - New **OpenCode: Manage MCP Servers** menu (type `/mcp` in the chat): see server status, sign in and out, connect, disconnect, view resources, add and remove servers.
 - Thinking, tool calls and in-between text are folded into one line per reply, which you can click to expand. Restored chats now include them too.

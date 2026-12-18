@@ -18,4 +18,4 @@ npm run compile
 echo "Packaging extension..."
 npm run package
 
-echo "Extension packaged as opencode-chat-ui-0.0.1.vsix"
+echo "Extension packaged as opencode-chat-ui-0.0.7.vsix"
