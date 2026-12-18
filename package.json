@@ -140,7 +140,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/vscode": "^1.79.0",
     "dompurify": "^3.5.0",
     "jsdom": "^31.0.1",
