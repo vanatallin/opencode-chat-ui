@@ -360,7 +360,8 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
                     if (isCurrent()) {
                         this.showForms(forms);
                     }
-                }
+                },
+                readSettings().replyTimeoutMinutes * 60 * 1000
             );
             if (!isCurrent()) {
                 return;

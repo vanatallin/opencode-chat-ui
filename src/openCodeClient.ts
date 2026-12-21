@@ -459,7 +459,9 @@ export class OpenCodeClient {
             // Out of time with no sign of life. A long tool call or a slow model can be silent for a while, so ask
             // OpenCode whether the session is still running, and keep waiting if it is.
             if (Date.now() >= deadline && !shouldStop()) {
-                const stillRunning = await this.listRunningSessionIds().then(ids => ids.has(sessionId), () => false);
+                // If the check itself fails, nothing is known about the session, so keep waiting rather than
+                // report a reply that may be fine as dead. The user can still press Stop.
+                const stillRunning = await this.listRunningSessionIds().then(ids => ids.has(sessionId), () => true);
                 if (stillRunning) {
                     deadline = Date.now() + timeoutMs;
                 }

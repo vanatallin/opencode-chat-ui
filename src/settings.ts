@@ -7,6 +7,7 @@ const DEFAULT_SERVER_URL = 'http://127.0.0.1:4096';
 const DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434';
 const DEFAULT_OPENCODE_PATH = 'opencode';
 const DEFAULT_SEND_TIMEOUT_SECONDS = 60;
+const DEFAULT_REPLY_TIMEOUT_MINUTES = 10;
 
 export interface ExtensionSettings {
     serverUrl: string;
@@ -14,6 +15,8 @@ export interface ExtensionSettings {
     /** The opencode executable used by "OpenCode: Start Server": a name found on the PATH, or a full path. */
     opencodePath: string;
     sendTimeoutSeconds: number;
+    /** How long a reply may show no sign of life, with OpenCode not reporting it as running, before giving up. */
+    replyTimeoutMinutes: number;
     /** Actions (for example "websearch") that OpenCode must ask about before running, in new chats. */
     askBeforeActions: string[];
     /** Deprecated plain-text setting, read only as a fallback. */
@@ -23,11 +26,13 @@ export interface ExtensionSettings {
 export function readSettings(): ExtensionSettings {
     const config = vscode.workspace.getConfiguration('opencode-chat-ui');
     const timeout = config.get<number>('sendTimeoutSeconds') ?? DEFAULT_SEND_TIMEOUT_SECONDS;
+    const replyTimeout = config.get<number>('replyTimeoutMinutes') ?? DEFAULT_REPLY_TIMEOUT_MINUTES;
     return {
         serverUrl: config.get<string>('serverUrl') || DEFAULT_SERVER_URL,
         ollamaUrl: config.get<string>('ollamaUrl') || DEFAULT_OLLAMA_URL,
         opencodePath: (config.get<string>('opencodePath') || '').trim() || DEFAULT_OPENCODE_PATH,
         sendTimeoutSeconds: Math.min(3600, Math.max(1, timeout)),
+        replyTimeoutMinutes: Math.min(240, Math.max(1, replyTimeout)),
         askBeforeActions: (config.get<string[]>('askBeforeActions') ?? []).filter(action => typeof action === 'string' && action.trim() !== '').map(action => action.trim()),
         legacyPassword: config.get<string>('serverPassword') || ''
     };

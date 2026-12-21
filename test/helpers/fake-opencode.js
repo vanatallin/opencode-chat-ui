@@ -174,6 +174,9 @@ async function startFakeOpenCode(options = {}) {
                 return json(res, 200, { data });
             }
             if (req.method === 'GET' && url.pathname === '/api/session/active') {
+                if (opts.activeFails) {
+                    return json(res, 500, { error: 'boom' });
+                }
                 // Sessions with a reply, question or permission request still in progress.
                 const data = {};
                 for (const [id, session] of sessions) {

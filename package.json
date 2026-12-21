@@ -116,6 +116,13 @@
           "maximum": 3600,
           "description": "How long to wait for OpenCode to answer a single request, such as accepting your message or reporting progress, before showing a timeout error. Increase this if OpenCode is slow to respond, for example while it loads a large local model. A reply that is still running is not cut off."
         },
+        "opencode-chat-ui.replyTimeoutMinutes": {
+          "type": "number",
+          "default": 10,
+          "minimum": 1,
+          "maximum": 240,
+          "description": "How long a reply may go without any visible progress before the chat gives up on it. The clock only runs out if OpenCode also stops reporting the reply as running, so a long tool call or a slow model is not cut off. Increase this if you still see \"Timed out waiting for OpenCode to reply\"."
+        },
         "opencode-chat-ui.askBeforeActions": {
           "type": "array",
           "items": {

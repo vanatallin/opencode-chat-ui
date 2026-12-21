@@ -28,6 +28,14 @@ test('send timeout is clamped between 1 second and 1 hour, defaulting to 60 seco
     assert.equal(settings.readSettings().sendTimeoutSeconds, 120);
 });
 
+test('reply timeout is clamped between 1 and 240 minutes, defaulting to 10', () => {
+    assert.equal(settings.readSettings().replyTimeoutMinutes, 10);
+    stub.state.config.replyTimeoutMinutes = 0;
+    assert.equal(settings.readSettings().replyTimeoutMinutes, 1);
+    stub.state.config.replyTimeoutMinutes = 99999;
+    assert.equal(settings.readSettings().replyTimeoutMinutes, 240);
+});
+
 test('the opencode program defaults to "opencode" and ignores surrounding spaces', () => {
     assert.equal(settings.readSettings().opencodePath, 'opencode');
     stub.state.config.opencodePath = '   ';

@@ -56,6 +56,16 @@ test('waiting ends with a timeout when nothing arrives and OpenCode reports no r
     );
 });
 
+test('a failing "is it running" check does not end the wait', async () => {
+    server.options.replyDelayMs = 2500;
+    server.options.activeFails = true;
+    const client = new OpenCodeClient(server.url, server.password());
+    const { sessionId, userMessageId } = await startReply(client);
+
+    const reply = await client.waitForReply(sessionId, userMessageId, 'opencode/m1', undefined, undefined, undefined, undefined, 1200);
+    assert.equal(reply, 'Reply to: hi');
+});
+
 test('a server that is gone is reported at once, not retried until the limit', async () => {
     const client = new OpenCodeClient(server.url, server.password());
     const { sessionId, userMessageId } = await startReply(client);
