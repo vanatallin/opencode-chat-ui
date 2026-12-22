@@ -25,6 +25,32 @@ test.describe('chat page', () => {
         await expect(page.locator('.status')).toHaveCount(0);
     });
 
+    test('the input grows to three lines, then scrolls, and shrinks after sending', async ({ chat }) => {
+        const { page } = chat;
+        const input = page.locator('#message-input');
+        const height = async () => (await input.boundingBox()).height;
+
+        const one = await height();
+        await input.fill('one line');
+        expect(await height()).toBe(one);
+
+        await input.fill('a\nb');
+        const two = await height();
+        expect(two).toBeGreaterThan(one);
+
+        await input.fill('a\nb\nc');
+        const three = await height();
+        expect(three).toBeGreaterThan(two);
+
+        await input.fill('a\nb\nc\nd\ne\nf');
+        expect(await height()).toBe(three);
+        expect(await input.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+
+        await input.press('Enter');
+        await expect(input).toHaveValue('');
+        expect(await height()).toBe(one);
+    });
+
     test('the input row stays on screen in a narrow sidebar', async ({ chat }) => {
         const { page } = chat;
         await page.setViewportSize({ width: 260, height: 600 });

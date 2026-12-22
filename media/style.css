@@ -328,6 +328,7 @@ body {
 /* Input area */
 .chat-input-area {
 	display: flex;
+	align-items: flex-end;
 	gap: 8px;
 	padding: 8px 12px;
 	border-top: 1px solid var(--vscode-panel-border, #e1e4e8);
@@ -341,7 +342,15 @@ body {
 	background-color: var(--vscode-input-background, #fff);
 	border: 1px solid var(--vscode-input-border, #e1e4e8);
 	border-radius: 3px;
+	font-family: inherit;
 	font-size: 13px;
+	line-height: 18px;
+	/* One line to start with; the script grows it to at most three, then it scrolls. */
+	height: 32px;
+	max-height: 66px;
+	resize: none;
+	overflow-y: auto;
+	box-sizing: border-box;
 	outline: none;
 }
 

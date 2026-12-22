@@ -557,7 +557,7 @@ export class OpenCodeChatViewProvider implements vscode.WebviewViewProvider {
                     <div class="permission-banner" id="permission-banner" hidden></div>
                     <div class="form-panel" id="form-panel" hidden></div>
                     <div class="chat-input-area">
-                        <input type="text" class="chat-input" id="message-input" placeholder="Type a message, or /mcp" autocomplete="off">
+                        <textarea class="chat-input" id="message-input" rows="1" placeholder="Type a message, or /mcp" autocomplete="off"></textarea>
                         <button class="send-button" id="send-button" disabled>Send</button>
                         <button class="stop-button" id="stop-button" title="Stop the current reply" aria-label="Stop the current reply" hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect width="14" height="14" fill="currentColor"></rect></svg></button>
                     </div>

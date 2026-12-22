@@ -210,11 +210,18 @@
         addMessage('Welcome to OpenCode Chat! Pick a model and start chatting.', 'assistant');
     }
 
+    /** Grows the box with its text, up to three lines (the CSS max-height); beyond that it scrolls. */
+    function resizeInput() {
+        inputElement.style.height = 'auto';
+        inputElement.style.height = inputElement.scrollHeight + 2 + 'px';
+    }
+
     function sendMessage() {
         const text = inputElement.value.trim();
         // A command for the extension, not a message for the model, so it also works while a reply is running.
         if (text === '/mcp') {
             inputElement.value = '';
+            resizeInput();
             vscode.postMessage({ command: 'manageMcp' });
             return;
         }
@@ -225,6 +232,7 @@
         addMessage(text, 'user');
         startPending();
         inputElement.value = '';
+        resizeInput();
         busy = true;
         updateControls();
 
@@ -882,8 +890,9 @@
         }
     });
 
+    inputElement.addEventListener('input', resizeInput);
     inputElement.addEventListener('keydown', event => {
-        // Enter sends; Shift+Enter is left alone. Ignore Enter while an IME is composing text.
+        // Enter sends; Shift+Enter adds a new line. Ignore Enter while an IME is composing text.
         if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
             event.preventDefault();
             sendMessage();
